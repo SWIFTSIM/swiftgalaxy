@@ -54,7 +54,7 @@ _m_bh = cosmo_quantity(1e6, u.solMass, comoving=True, scale_factor=_a, scale_exp
 _Om_m = 0.3
 _Om_l = 0.7
 _Om_b = 0.05
-_h0 = 0.7
+_h0 = 68.09999997 / 100
 _w0 = -1.0
 _rho_c = cosmo_quantity(
     (3 * (_h0 * 100 * u.km / u.s / u.Mpc) ** 2 / 8 / np.pi / u.G).to_value(
@@ -1061,6 +1061,48 @@ def _create_toysnap(
     sd.write(snapfile)
 
     with h5py.File(snapfile, "r+") as f:
+        f.create_group("Cosmology")
+        f["Cosmology"].attrs["Cosmological run"] = np.array([1])
+        f["Cosmology"].attrs["Critical density [internal units]"] = np.array(
+            [12.87106552]
+        )
+        f["Cosmology"].attrs["H [internal units]"] = np.array([68.09999997])
+        f["Cosmology"].attrs["H0 [internal units]"] = np.array([68.09999997])
+        f["Cosmology"].attrs["Hubble time [internal units]"] = np.array([0.01468429])
+        f["Cosmology"].attrs["Lookback time [internal units]"] = np.array(
+            [9.02056208e-16]
+        )
+        f["Cosmology"].attrs["M_nu_eV"] = np.array([0.06])
+        f["Cosmology"].attrs["N_eff"] = np.array([3.04400163])
+        f["Cosmology"].attrs["N_nu"] = np.array([1.0])
+        f["Cosmology"].attrs["N_ur"] = np.array([2.0308])
+        f["Cosmology"].attrs["Omega_b"] = np.array([0.0486])
+        f["Cosmology"].attrs["Omega_cdm"] = np.array([0.256011])
+        f["Cosmology"].attrs["Omega_g"] = np.array([5.33243487e-05])
+        f["Cosmology"].attrs["Omega_k"] = np.array([2.5212783e-09])
+        f["Cosmology"].attrs["Omega_lambda"] = np.array([0.693922])
+        f["Cosmology"].attrs["Omega_m"] = np.array([0.304611])
+        f["Cosmology"].attrs["Omega_nu"] = np.array([0.00138908])
+        f["Cosmology"].attrs["Omega_nu_0"] = np.array([0.00138908])
+        f["Cosmology"].attrs["Omega_r"] = np.array([7.79180471e-05])
+        f["Cosmology"].attrs["Omega_ur"] = np.array([2.45936984e-05])
+        f["Cosmology"].attrs["Redshift"] = np.array([0.0])
+        f["Cosmology"].attrs["Scale-factor"] = np.array([1.0])
+        f["Cosmology"].attrs["T_CMB_0 [K]"] = np.array([2.7255])
+        f["Cosmology"].attrs["T_CMB_0 [internal units]"] = np.array([2.7255])
+        f["Cosmology"].attrs["T_nu_0 [eV]"] = np.array([0.00016819])
+        f["Cosmology"].attrs["T_nu_0 [internal units]"] = np.array([1.9517578])
+        f["Cosmology"].attrs["Universe_age [internal units]"] = np.array([0.01407376])
+        f["Cosmology"].attrs["a_beg"] = np.array([0.03125])
+        f["Cosmology"].attrs["a_end"] = np.array([1.0])
+        f["Cosmology"].attrs["deg_nu"] = np.array([1.0])
+        f["Cosmology"].attrs["deg_nu_tot"] = np.array([1.0])
+        f["Cosmology"].attrs["h"] = np.array([0.681])
+        f["Cosmology"].attrs["time_beg [internal units]"] = np.array([9.66296122e-05])
+        f["Cosmology"].attrs["time_end [internal units]"] = np.array([0.01407376])
+        f["Cosmology"].attrs["w"] = np.array([-1.0])
+        f["Cosmology"].attrs["w_0"] = np.array([-1.0])
+        f["Cosmology"].attrs["w_a"] = np.array([0.0])
         g = f.create_group("Cells")
         g.create_dataset(
             "Centres", data=np.array([[2.5, 5, 5], [7.5, 5, 5]], dtype=float)
@@ -1246,6 +1288,7 @@ def _create_toysnap(
         )
         hsg = f.create_group("HydroScheme")
         hsg.attrs["Adiabatic index"] = 5.0 / 3.0
+        hsg.attrs["Kernel function"] = np.bytes_("Quartic spline (M5)")
 
         for pt in (0, 1, 4, 5):
             g = f[f"PartType{pt}"]
@@ -1287,6 +1330,46 @@ def _create_toysnap(
         hifd.attrs["U_t exponent"] = np.array([0.0], dtype=float)
         hifd.attrs["a-scale exponent"] = np.array([0.0], dtype=float)
         hifd.attrs["h-scale exponent"] = np.array([0.0], dtype=float)
+        mHI_g = (
+            np.ones(_n_g_all, dtype=float) * 0.7 * _m_g * f_neutral / 1e10
+        )  # 1e10 Msun
+        mhid = g.create_dataset("AtomicHydrogenMasses", data=mHI_g, dtype=float)
+        mhid.attrs[
+            "Conversion factor to CGS (not including cosmological corrections)"
+        ] = np.array([1.98841586e43], dtype=float)
+        mhid.attrs[
+            "Conversion factor to physical CGS (including cosmological corrections)"
+        ] = np.array([1.98841586e43], dtype=float)
+        mhid.attrs["U_I exponent"] = np.array([0.0], dtype=float)
+        mhid.attrs["U_L exponent"] = np.array([0.0], dtype=float)
+        mhid.attrs["U_M exponent"] = np.array([1.0], dtype=float)
+        mhid.attrs["U_T exponent"] = np.array([0.0], dtype=float)
+        mhid.attrs["U_t exponent"] = np.array([0.0], dtype=float)
+        mhid.attrs["a-scale exponent"] = np.array([1.0], dtype=float)
+        mhid.attrs["h-scale exponent"] = np.array([0.0], dtype=float)
+        T_g = np.concatenate(
+            (
+                np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
+                np.ones(_n_g_1, dtype=float) / 10,  # 1e3 K
+                np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
+                np.ones(_n_g_2, dtype=float) / 10,  # 1e3 K
+            )
+        ) * _T_g.to_comoving_value(u.K)
+        td = g.create_dataset("Temperatures", data=T_g, dtype=float)
+        td.attrs[
+            "Conversion factor to CGS (not including cosmological corrections)"
+        ] = np.array([1.0], dtype=float)
+        td.attrs[
+            "Conversion factor to physical CGS (including cosmological corrections)"
+        ] = np.array([1.0], dtype=float)
+        td.attrs["U_I exponent"] = np.array([0.0], dtype=float)
+        td.attrs["U_L exponent"] = np.array([0.0], dtype=float)
+        td.attrs["U_M exponent"] = np.array([0.0], dtype=float)
+        td.attrs["U_T exponent"] = np.array([1.0], dtype=float)
+        td.attrs["U_t exponent"] = np.array([0.0], dtype=float)
+        td.attrs["a-scale exponent"] = np.array([0.0], dtype=float)
+        td.attrs["h-scale exponent"] = np.array([0.0], dtype=float)
+
         if withfof:
             for ptype, n_group_1, n_group_2, n_notgroup in [
                 (0, _n_g_1, _n_g_2, _n_g_b),
@@ -2928,7 +3011,7 @@ def _create_toysoap(
                 dtype=float,
             )
             fof_m.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
+                "Conversion factor` to CGS (not including cosmological corrections)"
             ] = np.array([1.98841e43])
             fof_m.attrs[
                 "Conversion factor to physical CGS (including cosmological corrections)"
