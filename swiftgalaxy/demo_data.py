@@ -144,6 +144,66 @@ def _swift_unit_attrs(
     return attrs
 
 
+def _swift_storage_attrs(
+    *,
+    stored_as_physical: bool,
+    convertible_to_comoving: bool,
+    soap: bool = False,
+    masked: bool = False,
+) -> dict[str, Union[NDArray, np.bool_, np.bytes_, str]]:
+    """
+    Create the storage metadata attributes of a SWIFT snapshot or SOAP hdf5 dataset.
+
+    These complement the unit attributes from
+    :func:`~swiftgalaxy.demo_data._swift_unit_attrs`. Use as
+    ``dataset.attrs.update(_swift_storage_attrs(...))``.
+
+    SWIFT snapshots store the compression filter name as bytes and the flags as
+    ``uint8``. SOAP catalogues store the filter name as a string, the flags as
+    integers, and additionally have ``"Is Compressed"`` and ``"Masked"`` attributes.
+
+    No lossy compression is applied to the example data, so the attributes always
+    record that the data are not compressed.
+
+    Parameters
+    ----------
+    stored_as_physical : :obj:`bool`
+        Whether the values are stored in physical (rather than comoving) units.
+
+    convertible_to_comoving : :obj:`bool`
+        Whether the property can be converted to comoving units.
+
+    soap : :obj:`bool`, default: ``False``
+        If ``True``, create attributes in the SOAP catalogue format, otherwise in the
+        SWIFT snapshot format.
+
+    masked : :obj:`bool`, default: ``False``
+        Whether the dataset is masked. Ignored unless ``soap`` is ``True``.
+
+    Returns
+    -------
+    :obj:`dict`
+        The attribute names and values.
+    """
+    if not soap:
+        return {
+            "Lossy compression filter": np.bytes_("None"),
+            "Property can be converted to comoving": np.array(
+                [convertible_to_comoving], dtype=np.uint8
+            ),
+            "Value stored as physical": np.array([stored_as_physical], dtype=np.uint8),
+        }
+    return {
+        "Is Compressed": np.False_,
+        "Lossy compression filter": "None",
+        "Masked": np.bool_(masked),
+        "Property can be converted to comoving": np.array(
+            [int(convertible_to_comoving)]
+        ),
+        "Value stored as physical": np.array([int(stored_as_physical)]),
+    }
+
+
 def _ensure_demo_data_directory(func: Callable) -> Callable:
     """
     Make sure demo data directory exists (decorator).
@@ -2758,11 +2818,11 @@ def _create_toysoap(
                     )
                 )
             )
-            soap_hhi.attrs["Is Compressed"] = np.True_
-            soap_hhi.attrs["Lossy compression filter"] = "None"
-            soap_hhi.attrs["Masked"] = np.False_
-            soap_hhi.attrs["Property can be converted to comoving"] = np.array([0])
-            soap_hhi.attrs["Value stored as physical"] = np.array([1])
+            soap_hhi.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=True, convertible_to_comoving=False, soap=True
+                )
+            )
             for i_so, so in enumerate(
                 [
                     "/BoundSubhalo",
@@ -2819,11 +2879,13 @@ def _create_toysoap(
                 com_ds.attrs.update(
                     _swift_unit_attrs(U_L=1, a_exp=1, description="Centre of mass.")
                 )
-                com_ds.attrs["Is Compressed"] = np.True_
-                com_ds.attrs["Lossy compression filter"] = "DScale5"
-                com_ds.attrs["Masked"] = np.False_
-                com_ds.attrs["Property can be converted to comoving"] = np.array([1])
-                com_ds.attrs["Value stored as physical"] = np.array([0])
+                com_ds.attrs.update(
+                    _swift_storage_attrs(
+                        stored_as_physical=False,
+                        convertible_to_comoving=True,
+                        soap=True,
+                    )
+                )
                 comv_ds = f[so].create_dataset(
                     "CentreOfMassVelocity",
                     data=np.array(
@@ -2840,11 +2902,13 @@ def _create_toysoap(
                         U_L=1, U_t=-1, a_exp=1, description="Centre of mass velocity."
                     )
                 )
-                comv_ds.attrs["Is Compressed"] = np.True_
-                comv_ds.attrs["Lossy compression filter"] = "DScale1"
-                comv_ds.attrs["Masked"] = np.False_
-                comv_ds.attrs["Property can be converted to comoving"] = np.array([1])
-                comv_ds.attrs["Value stored as physical"] = np.array([0])
+                comv_ds.attrs.update(
+                    _swift_storage_attrs(
+                        stored_as_physical=False,
+                        convertible_to_comoving=True,
+                        soap=True,
+                    )
+                )
             er = f["BoundSubhalo"].create_dataset(
                 "EncloseRadius", data=np.array([0.1, 0.1]), dtype=float
             )
@@ -2855,11 +2919,13 @@ def _create_toysoap(
                     description="Radius of the particle furthest from the halo centre",
                 )
             )
-            er.attrs["Is Compressed"] = np.True_
-            er.attrs["Lossy compression filter"] = "FMantissa9"
-            er.attrs["Masked"] = np.False_
-            er.attrs["Property can be converted to comoving"] = np.array([1])
-            er.attrs["Value stored as physical"] = np.array([0])
+            er.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=False,
+                    convertible_to_comoving=True,
+                    soap=True,
+                )
+            )
             f["Cells"].create_dataset(
                 "Centres", data=np.array([[2.5, 5, 5], [7.5, 5, 5]], dtype=float)
             )
@@ -2901,11 +2967,13 @@ def _create_toysoap(
                     ),
                 )
             )
-            fof_c.attrs["Is Compressed"] = np.True_
-            fof_c.attrs["Lossy compression filter"] = "DScale5"
-            fof_c.attrs["Masked"] = np.False_
-            fof_c.attrs["Property can be converted to comoving"] = np.array([1])
-            fof_c.attrs["Value stored as physical"] = np.array([0])
+            fof_c.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=False,
+                    convertible_to_comoving=True,
+                    soap=True,
+                )
+            )
             fof_m = f["InputHalos/FOF"].create_dataset(
                 "Masses",
                 data=np.array(
@@ -2935,11 +3003,13 @@ def _create_toysoap(
                     ),
                 )
             )
-            fof_m.attrs["Is Compressed"] = np.True_
-            fof_m.attrs["Lossy compression filter"] = "FMantissa9"
-            fof_m.attrs["Masked"] = np.False_
-            fof_m.attrs["Property can be converted to comoving"] = np.array([1])
-            fof_m.attrs["Value stored as physical"] = np.array([1])
+            fof_m.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=True,
+                    convertible_to_comoving=True,
+                    soap=True,
+                )
+            )
             fof_s = f["InputHalos/FOF"].create_dataset(
                 "Sizes",
                 data=np.array(
@@ -2958,11 +3028,11 @@ def _create_toysoap(
                     )
                 )
             )
-            fof_s.attrs["Is Compressed"] = np.True_
-            fof_s.attrs["Lossy compression filter"] = "None"
-            fof_s.attrs["Masked"] = np.False_
-            fof_s.attrs["Property can be converted to comoving"] = np.array([0])
-            fof_s.attrs["Value stored as physical"] = np.array([1])
+            fof_s.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=True, convertible_to_comoving=False, soap=True
+                )
+            )
             hbt_hostfof = f["InputHalos/HBTplus"].create_dataset(
                 "HostFOFId", data=np.array([1, 2]), dtype=int
             )
@@ -2974,11 +3044,11 @@ def _create_toysoap(
                     )
                 )
             )
-            hbt_hostfof.attrs["Is Compressed"] = np.True_
-            hbt_hostfof.attrs["Lossy compression filter"] = "None"
-            hbt_hostfof.attrs["Masked"] = np.False_
-            hbt_hostfof.attrs["Property can be converted to comoving"] = np.array([0])
-            hbt_hostfof.attrs["Value stored as physical"] = np.array([1])
+            hbt_hostfof.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=True, convertible_to_comoving=False, soap=True
+                )
+            )
             hci = f["InputHalos"].create_dataset(
                 "HaloCatalogueIndex", data=np.array([1111, 2222]), dtype=int
             )
@@ -2990,11 +3060,11 @@ def _create_toysoap(
                     )
                 )
             )
-            hci.attrs["Is Compressed"] = np.True_
-            hci.attrs["Lossy compression filter"] = "None"
-            hci.attrs["Masked"] = np.False_
-            hci.attrs["Property can be converted to comoving"] = np.array([0])
-            hci.attrs["Value stored as physical"] = np.array([1])
+            hci.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=True, convertible_to_comoving=False, soap=True
+                )
+            )
             hcentre = f["InputHalos"].create_dataset(
                 "HaloCentre",
                 data=np.array(
@@ -3017,11 +3087,13 @@ def _create_toysoap(
                     ),
                 )
             )
-            hcentre.attrs["Is Compressed"] = np.True_
-            hcentre.attrs["Lossy compression filter"] = "DScale5"
-            hcentre.attrs["Masked"] = np.False_
-            hcentre.attrs["Property can be converted to comoving"] = np.array([1])
-            hcentre.attrs["Value stored as physical"] = np.array([0])
+            hcentre.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=False,
+                    convertible_to_comoving=True,
+                    soap=True,
+                )
+            )
             iscent = f["InputHalos"].create_dataset(
                 "IsCentral", data=np.array([1, 1]), dtype=int
             )
@@ -3033,11 +3105,11 @@ def _create_toysoap(
                     )
                 )
             )
-            iscent.attrs["Is Compressed"] = np.True_
-            iscent.attrs["Lossy compression filter"] = "None"
-            iscent.attrs["Masked"] = np.False_
-            iscent.attrs["Property can be converted to comoving"] = np.array([0])
-            iscent.attrs["Value stored as physical"] = np.array([1])
+            iscent.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=True, convertible_to_comoving=False, soap=True
+                )
+            )
             nbp = f["InputHalos"].create_dataset(
                 "NumberOfBoundParticles",
                 data=np.array(
@@ -3053,11 +3125,11 @@ def _create_toysoap(
                     description="Total number of particles bound to the subhalo."
                 )
             )
-            nbp.attrs["Is Compressed"] = np.True_
-            nbp.attrs["Lossy compression filter"] = "None"
-            nbp.attrs["Masked"] = np.False_
-            nbp.attrs["Property can be converted to comoving"] = np.array([0])
-            nbp.attrs["Value stored as physical"] = np.array([1])
+            nbp.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=True, convertible_to_comoving=False, soap=True
+                )
+            )
             r200 = f["SO/200_crit"].create_dataset(
                 "SORadius",
                 data=np.array([0.2, 0.2]),
@@ -3073,11 +3145,13 @@ def _create_toysoap(
                     ),
                 )
             )
-            r200.attrs["Is Compressed"] = np.True_
-            r200.attrs["Lossy compression filter"] = "DScale5"
-            r200.attrs["Masked"] = np.False_
-            r200.attrs["Property can be converted to comoving"] = np.array([1])
-            r200.attrs["Value stored as physical"] = np.array([0])
+            r200.attrs.update(
+                _swift_storage_attrs(
+                    stored_as_physical=False,
+                    convertible_to_comoving=True,
+                    soap=True,
+                )
+            )
 
     if create_membership:
         if not Path(f"{membership_filebase}.0.hdf5").is_file():
@@ -3176,7 +3250,7 @@ def _create_toysoap(
                         _swift_unit_attrs(
                             description=(
                                 "Friends-Of-Friends ID of the group in which this "
-                                "particle is a member, of -1 if none"
+                                "particle is a member, or -1 if none"
                             )
                         )
                     )
