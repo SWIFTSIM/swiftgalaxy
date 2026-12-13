@@ -292,6 +292,29 @@ def _id_range(ptype: int, index: Optional[int]) -> NDArray:
     return _id_offset[ptype] + positions
 
 
+def _cell_counts(coordinates: cosmo_array) -> NDArray:
+    """
+    Count the particles (or objects) in each of the two top-level cells.
+
+    The box is divided into two cells, split along the x-axis at half the box size.
+    Particles are stored ordered by cell (see
+    :func:`~swiftgalaxy.demo_data._with_background`), so these counts also give
+    the cell offsets.
+
+    Parameters
+    ----------
+    coordinates : :class:`~swiftsimio.objects.cosmo_array`
+        The coordinates, with shape ``(N, 3)``.
+
+    Returns
+    -------
+    :class:`~numpy.ndarray`
+        The number of particles in the first and second cell.
+    """
+    n_first = np.sum(coordinates[:, 0] <= _boxsize / 2)
+    return np.array([n_first, len(coordinates) - n_first], dtype=int)
+
+
 def _ensure_demo_data_directory(func: Callable) -> Callable:
     """
     Make sure demo data directory exists (decorator).
@@ -1218,184 +1241,28 @@ def _create_toysnap(
             "Centres", data=np.array([[2.5, 5, 5], [7.5, 5, 5]], dtype=float)
         )
         cg = g.create_group("Counts")
-        cg.create_dataset(
-            "PartType0",
-            data=np.array(
-                [
-                    np.sum(
-                        getattr(sd, _present_particle_types[0])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                    np.sum(
-                        getattr(sd, _present_particle_types[0])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        > 5
-                    ),
-                ]
-            ),
-            dtype=int,
-        )
-        cg.create_dataset(
-            "PartType1",
-            data=np.array(
-                [
-                    np.sum(
-                        getattr(sd, _present_particle_types[1])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                    np.sum(
-                        getattr(sd, _present_particle_types[1])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        > 5
-                    ),
-                ]
-            ),
-            dtype=int,
-        )
-        cg.create_dataset(
-            "PartType4",
-            data=np.array(
-                [
-                    np.sum(
-                        getattr(sd, _present_particle_types[4])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                    np.sum(
-                        getattr(sd, _present_particle_types[4])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        > 5
-                    ),
-                ]
-            ),
-            dtype=int,
-        )
-        cg.create_dataset(
-            "PartType5",
-            data=np.array(
-                [
-                    np.sum(
-                        getattr(sd, _present_particle_types[5])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                    np.sum(
-                        getattr(sd, _present_particle_types[5])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        > 5
-                    ),
-                ]
-            ),
-            dtype=int,
-        )
         fg = g.create_group("Files")
-        fg.create_dataset("PartType0", data=np.array([0, 0], dtype=int))
-        fg.create_dataset("PartType1", data=np.array([0, 0], dtype=int))
-        fg.create_dataset("PartType4", data=np.array([0, 0], dtype=int))
-        fg.create_dataset("PartType5", data=np.array([0, 0], dtype=int))
         bbming = g.create_group("MinPositions")
-        bbming.create_dataset(
-            "PartType0", data=np.array([[0, 0, 0], [5, 0, 0]], dtype=int)
-        )
-        bbming.create_dataset(
-            "PartType1", data=np.array([[0, 0, 0], [5, 0, 0]], dtype=int)
-        )
-        bbming.create_dataset(
-            "PartType4", data=np.array([[0, 0, 0], [5, 0, 0]], dtype=int)
-        )
-        bbming.create_dataset(
-            "PartType5", data=np.array([[0, 0, 0], [5, 0, 0]], dtype=int)
-        )
         bbmaxg = g.create_group("MaxPositions")
-        bbmaxg.create_dataset(
-            "PartType0", data=np.array([[5, 10, 10], [10, 10, 10]], dtype=int)
-        )
-        bbmaxg.create_dataset(
-            "PartType1", data=np.array([[5, 10, 10], [10, 10, 10]], dtype=int)
-        )
-        bbmaxg.create_dataset(
-            "PartType4", data=np.array([[5, 10, 10], [10, 10, 10]], dtype=int)
-        )
-        bbmaxg.create_dataset(
-            "PartType5", data=np.array([[5, 10, 10], [10, 10, 10]], dtype=int)
-        )
+        og = g.create_group("OffsetsInFile")
+        for ptype, name in _present_particle_types.items():
+            counts = _cell_counts(getattr(sd, name).coordinates)
+            cg.create_dataset(f"PartType{ptype}", data=counts)
+            og.create_dataset(f"PartType{ptype}", data=np.array([0, counts[0]]))
+            fg.create_dataset(f"PartType{ptype}", data=np.array([0, 0], dtype=int))
+            bbming.create_dataset(
+                f"PartType{ptype}", data=np.array([[0, 0, 0], [5, 0, 0]], dtype=int)
+            )
+            bbmaxg.create_dataset(
+                f"PartType{ptype}",
+                data=np.array([[5, 10, 10], [10, 10, 10]], dtype=int),
+            )
         mdg = g.create_group("Meta-data")
         mdg.attrs["dimension"] = np.array([[2, 1, 1]], dtype=int)
         mdg.attrs["nr_cells"] = np.array([2], dtype=int)
         mdg.attrs["size"] = (
             np.array([0.5, 1.0, 1.0]) * _boxsize.to_comoving_value(u.Mpc)
         ).astype(int)
-        og = g.create_group("OffsetsInFile")
-        og.create_dataset(
-            "PartType0",
-            data=np.array(
-                [
-                    0,
-                    np.sum(
-                        getattr(sd, _present_particle_types[0])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                ],
-                dtype=int,
-            ),
-        )
-        og.create_dataset(
-            "PartType1",
-            data=np.array(
-                [
-                    0,
-                    np.sum(
-                        getattr(sd, _present_particle_types[1])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                ],
-                dtype=int,
-            ),
-        )
-        og.create_dataset(
-            "PartType4",
-            data=np.array(
-                [
-                    0,
-                    np.sum(
-                        getattr(sd, _present_particle_types[4])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                ],
-                dtype=int,
-            ),
-        )
-        og.create_dataset(
-            "PartType5",
-            data=np.array(
-                [
-                    0,
-                    np.sum(
-                        getattr(sd, _present_particle_types[5])
-                        .coordinates[:, 0]
-                        .to_comoving_value(u.Mpc)
-                        <= 5
-                    ),
-                ],
-                dtype=int,
-            ),
-        )
         hsg = f.create_group("HydroScheme")
         hsg.attrs["Adiabatic index"] = 5.0 / 3.0
         hsg.attrs["Kernel function"] = np.bytes_("Quartic spline (M5)")
@@ -2866,10 +2733,11 @@ def _create_toysoap(
             f["Cells"].create_dataset(
                 "Centres", data=np.array([[2.5, 5, 5], [7.5, 5, 5]], dtype=float)
             )
-            f["Cells"].create_group("Counts")
-            f["Cells/Counts"].create_dataset(
-                "Subhalos", data=np.array([1, 1]), dtype=int
+            subhalo_counts = _cell_counts(
+                [[_centre_1] * 3, [_centre_2] * 3] * u.Mpc * _a.comoving
             )
+            f["Cells"].create_group("Counts")
+            f["Cells/Counts"].create_dataset("Subhalos", data=subhalo_counts)
             f["Cells"].create_group("Files")
             f["Cells/Files"].create_dataset(
                 "Subhalos", data=np.array([0, 0], dtype=int)
@@ -2882,7 +2750,7 @@ def _create_toysoap(
             ).astype(int)
             f["Cells"].create_group("OffsetsInFile")
             f["Cells/OffsetsInFile"].create_dataset(
-                "Subhalos", data=np.array([0, 1]), dtype=int
+                "Subhalos", data=np.array([0, subhalo_counts[0]])
             )
             fof_c = f["InputHalos/FOF"].create_dataset(
                 "Centres",
