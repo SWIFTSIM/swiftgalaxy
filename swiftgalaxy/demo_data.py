@@ -235,7 +235,9 @@ def _with_background(
 
     background : :obj:`~numpy.typing.ArrayLike`
         Values for background particles: a scalar (filled in for every background
-        particle) or an array with one entry per background particle.
+        particle) or an array with one entry (e.g. a value or a 3-vector) per
+        background particle along its first axis. Scalars are filled to match the
+        per-particle shape of the other arguments.
 
     group_1 : :obj:`~numpy.typing.ArrayLike`
         Values for group 1 particles: a scalar or an array with one entry per particle.
@@ -249,13 +251,17 @@ def _with_background(
         The values for all particles of this type, in storage order.
     """
     n_b, n_1, n_2 = _n_by_ptype[ptype]
-    bg = np.broadcast_to(background, (n_b,))
+    # shape of one particle's value, e.g. () for a scalar or (3,) for a vector
+    tail = np.broadcast_shapes(
+        *(np.shape(v)[1:] for v in (background, group_1, group_2))
+    )
+    bg = np.broadcast_to(background, (n_b,) + tail)
     return np.concatenate(
         (
             bg[: n_b // 2],
-            np.broadcast_to(group_1, (n_1,)),
+            np.broadcast_to(group_1, (n_1,) + tail),
             bg[n_b // 2 :],
-            np.broadcast_to(group_2, (n_2,)),
+            np.broadcast_to(group_2, (n_2,) + tail),
         )
     )
 
@@ -313,6 +319,140 @@ def _cell_counts(coordinates: cosmo_array) -> NDArray:
     """
     n_first = np.sum(coordinates[:, 0] <= _boxsize / 2)
     return np.array([n_first, len(coordinates) - n_first], dtype=int)
+
+
+def _background(n: int) -> tuple[NDArray, NDArray]:
+    """
+    Draw positions and velocities for background particles.
+
+    Positions are uniform in the box, with the first ``n // 2`` particles in the first
+    top-level cell (lower half in x) and the rest in the second. Velocities are uniform
+    in a cube of half-width 1 km/s.
+
+    Parameters
+    ----------
+    n : :obj:`int`
+        The number of particles.
+
+    Returns
+    -------
+    :obj:`tuple`
+        Positions (comoving Mpc) and velocities (km/s), each with shape ``(n, 3)``.
+    """
+    box = _boxsize.to_comoving_value(u.Mpc)
+    positions = np.vstack(
+        (
+            np.random.rand(n // 2, 3) * np.array([0.5, 1, 1]) * box,
+            np.random.rand(n - n // 2, 3) * np.array([0.5, 1, 1]) * box
+            + np.array([0.5, 0, 0]) * box,
+        )
+    )
+    velocities = np.random.rand(n, 3) * 2 - 1
+    return positions, velocities
+
+
+def _disc(
+    n: int,
+    centre: float,
+    vcentre: float,
+    radius: float,
+    height: float,
+    v_rot: float,
+    v_z: float,
+) -> tuple[NDArray, NDArray]:
+    """
+    Draw positions and velocities for a toy disc of particles in the x-y plane.
+
+    Cylindrical radii are uniform up to ``radius`` and heights uniform within
+    ``height`` of the midplane. In-plane velocities scale linearly with radius up to
+    ``v_rot`` at the edge; vertical velocities are uniform within ``v_z``.
+
+    Parameters
+    ----------
+    n : :obj:`int`
+        The number of particles.
+
+    centre : :obj:`float`
+        The centre coordinate (comoving Mpc), applied to each axis.
+
+    vcentre : :obj:`float`
+        The centre velocity (km/s), applied to each axis.
+
+    radius : :obj:`float`
+        The disc radius (comoving Mpc).
+
+    height : :obj:`float`
+        The disc half-thickness (comoving Mpc).
+
+    v_rot : :obj:`float`
+        The rotation speed at the disc edge (km/s).
+
+    v_z : :obj:`float`
+        The maximum vertical speed (km/s).
+
+    Returns
+    -------
+    :obj:`tuple`
+        Positions (comoving Mpc) and velocities (km/s), each with shape ``(n, 3)``.
+    """
+    phi = np.random.rand(n) * 2 * np.pi
+    R = np.random.rand(n)
+    positions = centre + np.column_stack(
+        (
+            R * np.cos(phi) * radius,
+            R * np.sin(phi) * radius,
+            (np.random.rand(n) * 2 - 1) * height,
+        )
+    )
+    velocities = vcentre + np.column_stack(
+        (
+            -R * np.sin(phi) * v_rot,
+            R * np.cos(phi) * v_rot,
+            (np.random.rand(n) * 2 - 1) * v_z,
+        )
+    )
+    return positions, velocities
+
+
+def _sphere(
+    n: int, centre: float, vcentre: float, radius: float, sigma_v: float
+) -> tuple[NDArray, NDArray]:
+    """
+    Draw positions and velocities for a toy spherical halo of particles.
+
+    Directions are isotropic and radii uniform up to ``radius``. Velocity components
+    are uniform within ``sigma_v``.
+
+    Parameters
+    ----------
+    n : :obj:`int`
+        The number of particles.
+
+    centre : :obj:`float`
+        The centre coordinate (comoving Mpc), applied to each axis.
+
+    vcentre : :obj:`float`
+        The centre velocity (km/s), applied to each axis.
+
+    radius : :obj:`float`
+        The halo radius (comoving Mpc).
+
+    sigma_v : :obj:`float`
+        The maximum speed along each axis (km/s).
+
+    Returns
+    -------
+    :obj:`tuple`
+        Positions (comoving Mpc) and velocities (km/s), each with shape ``(n, 3)``.
+    """
+    phi = np.random.rand(n) * 2 * np.pi
+    theta = np.arccos(np.random.rand(n) * 2 - 1)
+    r = np.random.rand(n, 1) * radius
+    positions = centre + r * np.column_stack(
+        (np.cos(phi) * np.sin(theta), np.sin(phi) * np.sin(theta), np.cos(theta))
+    )
+    velocities = vcentre + (np.random.rand(n, 3) * 2 - 1) * sigma_v
+    return positions, velocities
 
 
 def _ensure_demo_data_directory(func: Callable) -> Callable:
@@ -959,70 +1099,17 @@ def _create_toysnap(
         scale_factor=_scale_factor,
     )
 
-    # Insert a uniform gas background plus two galaxy discs
-    phi_1 = np.random.rand(_n_g_1, 1) * 2 * np.pi
-    R_1 = np.random.rand(_n_g_1, 1)
-    phi_2 = np.random.rand(_n_g_2, 1) * 2 * np.pi
-    R_2 = np.random.rand(_n_g_2, 1)
+    # Insert a uniform gas background plus two galaxy discs: 10 kpc radius, 1 kpc
+    # half-thickness, 100 km/s at the edge, 10 km/s vertical motions
+    bg_xyz, bg_vxyz = _background(_n_g_b)
+    g1_xyz, g1_vxyz = _disc(_n_g_1, _centre_1, _vcentre_1, 0.01, 0.001, 100, 10)
+    g2_xyz, g2_vxyz = _disc(_n_g_2, _centre_2, _vcentre_2, 0.01, 0.001, 100, 10)
     getattr(sd, _present_particle_types[0]).particle_ids = np.arange(1, 1 + _n_g_all)
     getattr(sd, _present_particle_types[0]).coordinates = (
-        np.vstack(
-            (
-                np.random.rand(_n_g_b // 2, 3) * np.array([5, 10, 10]),
-                np.hstack(
-                    (
-                        # 10 kpc disc radius, offcentred in box
-                        _centre_1 + R_1 * np.cos(phi_1) * 0.01,
-                        _centre_1 + R_1 * np.sin(phi_1) * 0.01,
-                        _centre_1
-                        + (np.random.rand(_n_g_1, 1) * 2 - 1) * 0.001,  # 1 kpc height
-                    )
-                ),
-                np.random.rand(_n_g_b // 2, 3) * np.array([5, 10, 10])
-                + np.array([5, 0, 0]),
-                np.hstack(
-                    (
-                        # 10 kpc disc radius, offcentred in box
-                        _centre_2 + R_2 * np.cos(phi_2) * 0.01,
-                        _centre_2 + R_2 * np.sin(phi_2) * 0.01,
-                        _centre_2
-                        + (np.random.rand(_n_g_2, 1) * 2 - 1) * 0.001,  # 1 kpc height
-                    )
-                ),
-            )
-        )
-        * u.Mpc
-        * sd.a.comoving
+        _with_background(0, bg_xyz, g1_xyz, g2_xyz) * u.Mpc * sd.a.comoving
     )
     getattr(sd, _present_particle_types[0]).velocities = (
-        np.vstack(
-            (
-                np.random.rand(_n_g_b // 2, 3) * 2 - 1,  # 1 km/s for background
-                np.hstack(
-                    (
-                        # solid body, 100 km/s at edge
-                        _vcentre_1 + R_1 * np.sin(phi_1) * 100,
-                        _vcentre_1 + R_1 * np.cos(phi_1) * 100,
-                        _vcentre_1
-                        + np.random.rand(_n_g_1, 1) * 20
-                        - 10,  # 10 km/s vertical
-                    )
-                ),
-                np.random.rand(_n_g_b // 2, 3) * 2 - 1,  # 1 km/s for background
-                np.hstack(
-                    (
-                        # solid body, 100 km/s at edge
-                        _vcentre_2 + R_2 * np.sin(phi_2) * 100,
-                        _vcentre_2 + R_2 * np.cos(phi_2) * 100,
-                        _vcentre_2
-                        + np.random.rand(_n_g_2, 1) * 20
-                        - 10,  # 10 km/s vertical
-                    )
-                ),
-            )
-        )
-        * (u.km / u.s)
-        * sd.a.comoving**0
+        _with_background(0, bg_vxyz, g1_vxyz, g2_vxyz) * (u.km / u.s) * sd.a.comoving**0
     )
     getattr(sd, _present_particle_types[0]).masses = (
         np.ones(_n_g_all, dtype=float) * _m_g
@@ -1037,121 +1124,36 @@ def _create_toysnap(
     )
     getattr(sd, _present_particle_types[0]).generate_smoothing_lengths()
 
-    # Insert a uniform DM background plus two galaxy halos
-    phi_1 = np.random.rand(_n_dm_1, 1) * 2 * np.pi
-    theta_1 = np.arccos(np.random.rand(_n_dm_1, 1) * 2 - 1)
-    r_1 = np.random.rand(_n_dm_1, 1)
-    phi_2 = np.random.rand(_n_dm_2, 1) * 2 * np.pi
-    theta_2 = np.arccos(np.random.rand(_n_dm_2, 1) * 2 - 1)
-    r_2 = np.random.rand(_n_dm_2, 1)
+    # Insert a uniform DM background plus two galaxy halos: 100 kpc radius,
+    # 100 km/s velocity dispersion
+    bg_xyz, bg_vxyz = _background(_n_dm_b)
+    g1_xyz, g1_vxyz = _sphere(_n_dm_1, _centre_1, _vcentre_1, 0.1, 100)
+    g2_xyz, g2_vxyz = _sphere(_n_dm_2, _centre_2, _vcentre_2, 0.1, 100)
     getattr(sd, _present_particle_types[1]).particle_ids = np.arange(
         1 + _n_g_all, 1 + _n_g_all + _n_dm_all
     )
     getattr(sd, _present_particle_types[1]).coordinates = (
-        np.vstack(
-            (
-                np.random.rand(_n_dm_b // 2, 3) * np.array([5, 10, 10]),
-                np.hstack(
-                    (
-                        # 100 kpc halo radius, offcentred in box
-                        _centre_1 + r_1 * np.cos(phi_1) * np.sin(theta_1) * 0.1,
-                        _centre_1 + r_1 * np.sin(phi_1) * np.sin(theta_1) * 0.1,
-                        _centre_1 + r_1 * np.cos(theta_1) * 0.1,
-                    )
-                ),
-                np.random.rand(_n_dm_b // 2, 3) * np.array([5, 10, 10])
-                + np.array([5, 0, 0]),
-                np.hstack(
-                    (
-                        # 100 kpc halo radius, offcentred in box
-                        _centre_2 + r_2 * np.cos(phi_2) * np.sin(theta_2) * 0.1,
-                        _centre_2 + r_2 * np.sin(phi_2) * np.sin(theta_2) * 0.1,
-                        _centre_2 + r_2 * np.cos(theta_2) * 0.1,
-                    )
-                ),
-            )
-        )
-        * u.Mpc
-        * sd.a.comoving
+        _with_background(1, bg_xyz, g1_xyz, g2_xyz) * u.Mpc * sd.a.comoving
     )
     getattr(sd, _present_particle_types[1]).velocities = (
-        np.vstack(
-            (
-                # 1 km/s background, 100 km/s halo
-                np.random.rand(_n_dm_b // 2, 3) * 2 - 1,
-                _vcentre_1 + (np.random.rand(_n_dm_1, 3) * 2 - 1) * 100,
-                np.random.rand(_n_dm_b // 2, 3) * 2 - 1,
-                _vcentre_2 + (np.random.rand(_n_dm_2, 3) * 2 - 1) * 100,
-            )
-        )
-        * (u.km / u.s)
-        * sd.a.comoving**0
+        _with_background(1, bg_vxyz, g1_vxyz, g2_vxyz) * (u.km / u.s) * sd.a.comoving**0
     )
     getattr(sd, _present_particle_types[1]).masses = (
         np.ones(_n_dm_all, dtype=float) * _m_dm
     )
 
-    # Insert two galaxy stellar discs
-    phi_1 = np.random.rand(_n_s_1, 1) * 2 * np.pi
-    R_1 = np.random.rand(_n_s_1, 1)
-    phi_2 = np.random.rand(_n_s_2, 1) * 2 * np.pi
-    R_2 = np.random.rand(_n_s_2, 1)
+    # Insert two galaxy stellar discs (no background): 5 kpc radius, 0.5 kpc
+    # half-thickness, 50 km/s at the edge, 10 km/s vertical motions
+    g1_xyz, g1_vxyz = _disc(_n_s_1, _centre_1, _vcentre_1, 0.005, 0.0005, 50, 10)
+    g2_xyz, g2_vxyz = _disc(_n_s_2, _centre_2, _vcentre_2, 0.005, 0.0005, 50, 10)
     getattr(sd, _present_particle_types[4]).particle_ids = np.arange(
         1 + _n_g_all + _n_dm_all, 1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2
     )
     getattr(sd, _present_particle_types[4]).coordinates = (
-        np.vstack(
-            (
-                np.hstack(
-                    (
-                        # 5 kpc disc radius, offcentred in box
-                        _centre_1 + R_1 * np.cos(phi_1) * 0.005,
-                        _centre_1 + R_1 * np.sin(phi_1) * 0.005,
-                        _centre_1
-                        + (np.random.rand(_n_s_1, 1) * 2 - 1) * 0.0005,  # 500 pc height
-                    )
-                ),
-                np.hstack(
-                    (
-                        # 5 kpc disc radius, offcentred in box
-                        _centre_2 + R_2 * np.cos(phi_2) * 0.005,
-                        _centre_2 + R_2 * np.sin(phi_2) * 0.005,
-                        _centre_2
-                        + (np.random.rand(_n_s_2, 1) * 2 - 1) * 0.0005,  # 500 pc height
-                    )
-                ),
-            )
-        )
-        * u.Mpc
-        * sd.a.comoving
+        _with_background(4, 0, g1_xyz, g2_xyz) * u.Mpc * sd.a.comoving
     )
     getattr(sd, _present_particle_types[4]).velocities = (
-        np.vstack(
-            (
-                np.hstack(
-                    (
-                        # solid body, 50 km/s at edge
-                        _vcentre_1 + R_1 * np.sin(phi_1) * 50,
-                        _vcentre_1 + R_1 * np.cos(phi_1) * 50,
-                        _vcentre_1
-                        + np.random.rand(_n_s_1, 1) * 20
-                        - 10,  # 10 km/s vertical motions
-                    )
-                ),
-                np.hstack(
-                    (
-                        # solid body, 50 km/s at edge
-                        _vcentre_2 + R_2 * np.sin(phi_2) * 50,
-                        _vcentre_2 + R_2 * np.cos(phi_2) * 50,
-                        _vcentre_2
-                        + np.random.rand(_n_s_2, 1) * 20
-                        - 10,  # 10 km/s vertical motions
-                    )
-                ),
-            )
-        )
-        * (u.km / u.s)
-        * sd.a.comoving**0
+        _with_background(4, 0, g1_vxyz, g2_vxyz) * (u.km / u.s) * sd.a.comoving**0
     )
     getattr(sd, _present_particle_types[4]).masses = (
         np.ones(_n_s_1 + _n_s_2, dtype=float) * _m_s
@@ -1163,27 +1165,16 @@ def _create_toysnap(
         1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2,
         1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1 + _n_bh_2,
     )
+    # offset 3 pc from the centre to avoid r==0 warnings
     getattr(sd, _present_particle_types[5]).coordinates = (
-        np.concatenate(
-            (
-                _centre_1
-                - 0.000003
-                * np.ones((_n_bh_1, 3), dtype=float),  # 3 pc to avoid r==0 warnings
-                _centre_2
-                - 0.000003
-                * np.ones((_n_bh_2, 3), dtype=float),  # 3 pc to avoid r==0 warnings
-            )
+        _with_background(
+            5, 0, np.full((1, 3), _centre_1 - 3e-6), np.full((1, 3), _centre_2 - 3e-6)
         )
         * u.Mpc
         * sd.a.comoving
     )
     getattr(sd, _present_particle_types[5]).velocities = (
-        np.concatenate(
-            (
-                _vcentre_1 + np.zeros((_n_bh_1, 3), dtype=float),
-                _vcentre_2 + np.zeros((_n_bh_2, 3), dtype=float),
-            )
-        )
+        _with_background(5, 0, np.full((1, 3), _vcentre_1), np.full((1, 3), _vcentre_2))
         * (u.km / u.s)
         * sd.a.comoving**0
     )
