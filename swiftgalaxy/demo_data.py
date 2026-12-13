@@ -2439,177 +2439,36 @@ def _create_toysoap(
             f["Units"].attrs["Unit mass in cgs (U_M)"] = np.array([1.98841586e43])
             f["Units"].attrs["Unit temperature in cgs (U_T)"] = np.array([1.0])
             f["Units"].attrs["Unit time in cgs (U_t)"] = np.array([3.08567758e19])
-            f.create_group("BoundSubhalo")
-            f["BoundSubhalo"].attrs["Masked"] = False
-            f.create_group("ExclusiveSphere")
-            f.create_group("ExclusiveSphere/1000kpc")
-            f["ExclusiveSphere/1000kpc"].attrs["Mask Dataset Combination"] = "sum"
-            f["ExclusiveSphere/1000kpc"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
+            # SOAP property groups (intermediate groups are created implicitly);
+            apertures = (1000, 100, 10, 3000, 300, 30, 500, 50)
+            sphere_groups = [
+                f"{kind}/{r}kpc"
+                for kind in ("ExclusiveSphere", "InclusiveSphere")
+                for r in apertures
             ]
-            f["ExclusiveSphere/1000kpc"].attrs["Mask Threshold"] = 100
-            f["ExclusiveSphere/1000kpc"].attrs["Masked"] = True
-            f.create_group("ExclusiveSphere/100kpc")
-            f["ExclusiveSphere/100kpc"].attrs["Masked"] = False
-            f.create_group("ExclusiveSphere/10kpc")
-            f["ExclusiveSphere/10kpc"].attrs["Masked"] = False
-            f.create_group("ExclusiveSphere/3000kpc")
-            f["ExclusiveSphere/3000kpc"].attrs["Mask Dataset Combination"] = "sum"
-            f["ExclusiveSphere/3000kpc"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
+            projected_groups = [
+                f"ProjectedAperture/{r}kpc/proj{ax}"
+                for r in (100, 10, 30, 50)
+                for ax in "xyz"
             ]
-            f["ExclusiveSphere/3000kpc"].attrs["Mask Threshold"] = 100
-            f["ExclusiveSphere/3000kpc"].attrs["Masked"] = True
-            f.create_group("ExclusiveSphere/300kpc")
-            f["ExclusiveSphere/300kpc"].attrs["Masked"] = False
-            f.create_group("ExclusiveSphere/30kpc")
-            f["ExclusiveSphere/30kpc"].attrs["Masked"] = False
-            f.create_group("ExclusiveSphere/500kpc")
-            f["ExclusiveSphere/500kpc"].attrs["Mask Dataset Combination"] = "sum"
-            f["ExclusiveSphere/500kpc"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
+            so_groups = [
+                f"SO/{so}"
+                for so in (
+                    "1000_crit",
+                    "100_crit",
+                    "200_crit",
+                    "200_mean",
+                    "2500_crit",
+                    "500_crit",
+                    "50_crit",
+                    "5xR_500_crit",
+                    "BN98",
+                )
             ]
-            f["ExclusiveSphere/500kpc"].attrs["Mask Threshold"] = 100
-            f["ExclusiveSphere/500kpc"].attrs["Masked"] = True
-            f.create_group("ExclusiveSphere/50kpc")
-            f["ExclusiveSphere/50kpc"].attrs["Masked"] = False
-            f.create_group("InclusiveSphere")
-            f.create_group("InclusiveSphere/1000kpc")
-            f["InclusiveSphere/1000kpc"].attrs["Mask Dataset Combination"] = "sum"
-            f["InclusiveSphere/1000kpc"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["InclusiveSphere/1000kpc"].attrs["Mask Threshold"] = 100
-            f["InclusiveSphere/1000kpc"].attrs["Masked"] = True
-            f.create_group("InclusiveSphere/100kpc")
-            f["InclusiveSphere/100kpc"].attrs["Masked"] = False
-            f.create_group("InclusiveSphere/10kpc")
-            f["InclusiveSphere/10kpc"].attrs["Masked"] = False
-            f.create_group("InclusiveSphere/3000kpc")
-            f["InclusiveSphere/3000kpc"].attrs["Mask Dataset Combination"] = "sum"
-            f["InclusiveSphere/3000kpc"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["InclusiveSphere/3000kpc"].attrs["Mask Threshold"] = 100
-            f["InclusiveSphere/3000kpc"].attrs["Masked"] = True
-            f.create_group("InclusiveSphere/300kpc")
-            f["InclusiveSphere/300kpc"].attrs["Masked"] = False
-            f.create_group("InclusiveSphere/30kpc")
-            f["InclusiveSphere/30kpc"].attrs["Masked"] = False
-            f.create_group("InclusiveSphere/500kpc")
-            f["InclusiveSphere/500kpc"].attrs["Mask Dataset Combination"] = "sum"
-            f["InclusiveSphere/500kpc"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["InclusiveSphere/500kpc"].attrs["Mask Threshold"] = 100
-            f["InclusiveSphere/500kpc"].attrs["Masked"] = True
-            f.create_group("InclusiveSphere/50kpc")
-            f["InclusiveSphere/50kpc"].attrs["Masked"] = False
-            f.create_group("InputHalos")
-            f.create_group("InputHalos/FOF")
-            f.create_group("InputHalos/HBTplus")
-            f.create_group("ProjectedAperture")
-            f.create_group("ProjectedAperture/100kpc")
-            f.create_group("ProjectedAperture/10kpc")
-            f.create_group("ProjectedAperture/30kpc")
-            f.create_group("ProjectedAperture/50kpc")
-            f.create_group("ProjectedAperture/100kpc/projx")
-            f.create_group("ProjectedAperture/100kpc/projy")
-            f.create_group("ProjectedAperture/100kpc/projz")
-            f.create_group("ProjectedAperture/10kpc/projx")
-            f.create_group("ProjectedAperture/10kpc/projy")
-            f.create_group("ProjectedAperture/10kpc/projz")
-            f.create_group("ProjectedAperture/30kpc/projx")
-            f.create_group("ProjectedAperture/30kpc/projy")
-            f.create_group("ProjectedAperture/30kpc/projz")
-            f.create_group("ProjectedAperture/50kpc/projx")
-            f.create_group("ProjectedAperture/50kpc/projy")
-            f.create_group("ProjectedAperture/50kpc/projz")
-            f.create_group("SO")
-            f.create_group("SO/1000_crit")
-            f["SO/1000_crit"].attrs["Mask Dataset Combination"] = "sum"
-            f["SO/1000_crit"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["SO/1000_crit"].attrs["Mask Threshold"] = 100
-            f["SO/1000_crit"].attrs["Masked"] = True
-            f.create_group("SO/100_crit")
-            f["SO/100_crit"].attrs["Mask Dataset Combination"] = "sum"
-            f["SO/100_crit"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["SO/100_crit"].attrs["Mask Threshold"] = 100
-            f["SO/100_crit"].attrs["Masked"] = True
-            f.create_group("SO/200_crit")
-            f["SO/200_crit"].attrs["Masked"] = False
-            f.create_group("SO/200_mean")
-            f["SO/200_mean"].attrs["Masked"] = False
-            f.create_group("SO/2500_crit")
-            f["SO/2500_crit"].attrs["Mask Dataset Combination"] = "sum"
-            f["SO/2500_crit"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["SO/2500_crit"].attrs["Mask Threshold"] = 100
-            f["SO/2500_crit"].attrs["Masked"] = True
-            f.create_group("SO/500_crit")
-            f["SO/500_crit"].attrs["Masked"] = False
-            f.create_group("SO/50_crit")
-            f["SO/50_crit"].attrs["Mask Dataset Combination"] = "sum"
-            f["SO/50_crit"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["SO/50_crit"].attrs["Mask Threshold"] = 100
-            f["SO/50_crit"].attrs["Masked"] = True
-            f.create_group("SO/5xR_500_crit")
-            f["SO/5xR_500_crit"].attrs["Mask Dataset Combination"] = "sum"
-            f["SO/5xR_500_crit"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["SO/5xR_500_crit"].attrs["Mask Threshold"] = 100
-            f["SO/5xR_500_crit"].attrs["Masked"] = True
-            f.create_group("SO/BN98")
-            f["SO/BN98"].attrs["Mask Dataset Combination"] = "sum"
-            f["SO/BN98"].attrs["Mask Datasets"] = [
-                "BoundSubhalo/NumberOfGasParticles",
-                "BoundSubhalo/NumberOfDarkMatterParticles",
-                "BoundSubhalo/NumberOfStarParticles",
-                "BoundSubhalo/NumberOfBlackHoleParticles",
-            ]
-            f["SO/BN98"].attrs["Mask Threshold"] = 100
-            f["SO/BN98"].attrs["Masked"] = True
+            for group in ["BoundSubhalo"] + sphere_groups + so_groups:
+                f.create_group(group).attrs["Masked"] = False
+            for group in ["InputHalos/FOF", "InputHalos/HBTplus"] + projected_groups:
+                f.create_group(group)
             f.create_group("SOAP")
             soap_hhi = f["SOAP"].create_dataset(
                 "HostHaloIndex", data=np.array([-1, -1]), dtype=int
@@ -2628,46 +2487,7 @@ def _create_toysoap(
                 )
             )
             for i_so, so in enumerate(
-                [
-                    "/BoundSubhalo",
-                    "/ExclusiveSphere/1000kpc",
-                    "/ExclusiveSphere/100kpc",
-                    "/ExclusiveSphere/10kpc",
-                    "/ExclusiveSphere/3000kpc",
-                    "/ExclusiveSphere/300kpc",
-                    "/ExclusiveSphere/30kpc",
-                    "/ExclusiveSphere/500kpc",
-                    "/ExclusiveSphere/50kpc",
-                    "/InclusiveSphere/1000kpc",
-                    "/InclusiveSphere/100kpc",
-                    "/InclusiveSphere/10kpc",
-                    "/InclusiveSphere/3000kpc",
-                    "/InclusiveSphere/300kpc",
-                    "/InclusiveSphere/30kpc",
-                    "/InclusiveSphere/500kpc",
-                    "/InclusiveSphere/50kpc",
-                    "/ProjectedAperture/100kpc/projx",
-                    "/ProjectedAperture/100kpc/projy",
-                    "/ProjectedAperture/100kpc/projz",
-                    "/ProjectedAperture/10kpc/projx",
-                    "/ProjectedAperture/10kpc/projy",
-                    "/ProjectedAperture/10kpc/projz",
-                    "/ProjectedAperture/30kpc/projx",
-                    "/ProjectedAperture/30kpc/projy",
-                    "/ProjectedAperture/30kpc/projz",
-                    "/ProjectedAperture/50kpc/projx",
-                    "/ProjectedAperture/50kpc/projy",
-                    "/ProjectedAperture/50kpc/projz",
-                    "/SO/1000_crit",
-                    "/SO/100_crit",
-                    "/SO/200_crit",
-                    "/SO/200_mean",
-                    "/SO/2500_crit",
-                    "/SO/500_crit",
-                    "/SO/50_crit",
-                    "/SO/5xR_500_crit",
-                    "/SO/BN98",
-                ],
+                ["BoundSubhalo"] + sphere_groups + projected_groups + so_groups
             ):
                 com_ds = f[so].create_dataset(
                     "CentreOfMass",
