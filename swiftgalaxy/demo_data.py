@@ -1345,7 +1345,7 @@ def _create_toysnap(
         mhid.attrs["U_M exponent"] = np.array([1.0], dtype=float)
         mhid.attrs["U_T exponent"] = np.array([0.0], dtype=float)
         mhid.attrs["U_t exponent"] = np.array([0.0], dtype=float)
-        mhid.attrs["a-scale exponent"] = np.array([1.0], dtype=float)
+        mhid.attrs["a-scale exponent"] = np.array([0.0], dtype=float)
         mhid.attrs["h-scale exponent"] = np.array([0.0], dtype=float)
         T_g = np.concatenate(
             (
@@ -1538,7 +1538,9 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             # pick arbitrary particle in the galaxy to be most bound
             f.create_dataset(
                 "ID_mbp",
-                data=np.array([32**3 // 2 - _n_g_1 + 1, 32**3 - _n_g_2 + 1], dtype=int),
+                data=np.array(
+                    [_n_g_all // 2 - _n_g_1 + 1, _n_g_all - _n_g_2 + 1], dtype=int
+                ),
             )
             f["ID_mbp"].attrs["Dimension_Length"] = 0.0
             f["ID_mbp"].attrs["Dimension_Mass"] = 0.0
@@ -1547,7 +1549,9 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             # pick arbitrary particle in the galaxy to be potential minimum
             f.create_dataset(
                 "ID_minpot",
-                data=np.array([32**3 // 2 - _n_g_1 + 2, 32**3 - _n_g_2 + 2], dtype=int),
+                data=np.array(
+                    [_n_g_all // 2 - _n_g_1 + 2, _n_g_all - _n_g_2 + 2], dtype=int
+                ),
             )
             f["ID_minpot"].attrs["Dimension_Length"] = 0.0
             f["ID_minpot"].attrs["Dimension_Mass"] = 0.0
@@ -1608,7 +1612,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             f.attrs["Stellar_age_unit_to_yr"] = 977813413600.000000
             f.attrs["Time"] = 1.0
             f.attrs["Velocity_to_kms"] = 1.000000
-            f.create_dataset("hostHaloID", data=np.array([-1], dtype=int))
+            f.create_dataset("hostHaloID", data=np.array([-1, -1], dtype=int))
             f["hostHaloID"].attrs["Dimension_Length"] = 0.0
             f["hostHaloID"].attrs["Dimension_Mass"] = 0.0
             f["hostHaloID"].attrs["Dimension_Time"] = 0.0
@@ -1643,7 +1647,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
                 "Group_Size",
                 data=np.array(
                     [
-                        _n_g_all // 2 + _n_dm_all // 2 + _n_s_1 + _n_bh_2,
+                        _n_g_all // 2 + _n_dm_all // 2 + _n_s_1 + _n_bh_1,
                         _n_g_all // 2 + _n_dm_all // 2 + _n_s_2 + _n_bh_2,
                     ],
                     dtype=int,
@@ -2038,7 +2042,7 @@ def _create_toycaesar(
         f["/galaxy_data/pos"].attrs["unit"] = "kpccm"
         if include_slist:
             f["/galaxy_data"].create_dataset(
-                "slist_end", data=np.array([_n_s_1, _n_s_2], dtype=int)
+                "slist_end", data=np.array([_n_s_1, _n_s_1 + _n_s_2], dtype=int)
             )
             f["/galaxy_data"].create_dataset(
                 "slist_start", data=np.array([0, _n_s_1], dtype=int)
@@ -2078,7 +2082,7 @@ def _create_toycaesar(
         if include_bhlist:
             f["/global_lists"].create_dataset(
                 "halo_bhlist",
-                data=np.r_[np.zeros(_n_bh_1, dtype=int), np.ones(_n_bh_1, dtype=int)],
+                data=np.r_[np.zeros(_n_bh_1, dtype=int), np.ones(_n_bh_2, dtype=int)],
             )
         if include_dmlist:
             f["/global_lists"].create_dataset(
@@ -2239,7 +2243,7 @@ def _create_toycaesar(
             "ngas", data=np.array([_n_g_1, _n_g_2], dtype=int)
         )
         f["/halo_data"].create_dataset(
-            "nstar", data=np.array([_n_s_2, _n_s_2], dtype=int)
+            "nstar", data=np.array([_n_s_1, _n_s_2], dtype=int)
         )
         f["/halo_data"].create_dataset(
             "pos",
@@ -2262,7 +2266,7 @@ def _create_toycaesar(
         f["/halo_data/pos"].attrs["unit"] = "kpccm"
         if include_slist:
             f["/halo_data"].create_dataset(
-                "slist_end", data=np.array([_n_s_1, _n_s_2], dtype=int)
+                "slist_end", data=np.array([_n_s_1, _n_s_1 + _n_s_2], dtype=int)
             )
             f["/halo_data"].create_dataset(
                 "slist_start", data=np.array([0, _n_s_1], dtype=int)
@@ -3011,7 +3015,7 @@ def _create_toysoap(
                 dtype=float,
             )
             fof_m.attrs[
-                "Conversion factor` to CGS (not including cosmological corrections)"
+                "Conversion factor to CGS (not including cosmological corrections)"
             ] = np.array([1.98841e43])
             fof_m.attrs[
                 "Conversion factor to physical CGS (including cosmological corrections)"
@@ -3324,7 +3328,8 @@ def _create_toysoap(
                         "Rank_bound", data=ranks[ptype], dtype=int
                     )
                     ds_fof.attrs[
-                        "Conversion factor to CGS (including cosmological corrections)"
+                        "Conversion factor to physical CGS "
+                        "(including cosmological corrections)"
                     ] = np.array([1.0])
                     ds_fof.attrs[
                         "Conversion factor to CGS "
@@ -3342,7 +3347,8 @@ def _create_toysoap(
                     ds_fof.attrs["a-scale exponent"] = np.array([0.0])
                     ds_fof.attrs["h-scale exponent"] = np.array([0.0])
                     ds_grnr.attrs[
-                        "Conversion factor to CGS (including cosmological corrections)"
+                        "Conversion factor to physical CGS "
+                        "(including cosmological corrections)"
                     ] = np.array([1.0])
                     ds_grnr.attrs[
                         "Conversion factor to CGS (not including cosmological "
@@ -3360,7 +3366,8 @@ def _create_toysoap(
                     ds_grnr.attrs["a-scale exponent"] = np.array([0.0])
                     ds_grnr.attrs["h-scale exponent"] = np.array([0.0])
                     ds_rank.attrs[
-                        "Conversion factor to CGS (including cosmological corrections)"
+                        "Conversion factor to physical CGS "
+                        "(including cosmological corrections)"
                     ] = np.array([1.0])
                     ds_rank.attrs[
                         "Conversion factor to CGS (not including cosmological "
