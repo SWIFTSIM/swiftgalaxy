@@ -53,6 +53,13 @@ _n_by_ptype = {
     4: (0, _n_s_1, _n_s_2),
     5: (0, _n_bh_1, _n_bh_2),
 }
+# particle IDs are consecutive, starting at 1, ordered by particle type
+_id_offset = {
+    0: 1,
+    1: 1 + _n_g_all,
+    4: 1 + _n_g_all + _n_dm_all,
+    5: 1 + _n_g_all + _n_dm_all + _n_s_all,
+}
 _m_g = 1e3 * u.solMass * _a.comoving**0
 _T_g = 1e4 * u.K * _a.comoving**0
 _m_dm = 1e4 * u.solMass * _a.comoving**0
@@ -251,6 +258,38 @@ def _with_background(
             np.broadcast_to(group_2, (n_2,)),
         )
     )
+
+
+def _id_range(ptype: int, index: Optional[int]) -> NDArray:
+    """
+    Get the particle IDs of the particles of one type in a galaxy or the background.
+
+    Particles are stored in the order given by
+    :func:`~swiftgalaxy.demo_data._with_background` and IDs are consecutive within a
+    particle type, starting from ``_id_offset[ptype]``.
+
+    Parameters
+    ----------
+    ptype : :obj:`int`
+        The particle type (``0``, ``1``, ``4`` or ``5``).
+
+    index : :obj:`int` or ``None``
+        The galaxy: ``0`` for group 1 or ``1`` for group 2. If ``None``, the
+        background (not in any galaxy) particles instead.
+
+    Returns
+    -------
+    :class:`~numpy.ndarray`
+        The particle IDs.
+    """
+    n_b, n_1, n_2 = _n_by_ptype[ptype]
+    if index is None:
+        positions = np.r_[0 : n_b // 2, n_b // 2 + n_1 : n_b + n_1]
+    elif index == 0:
+        positions = np.arange(n_b // 2, n_b // 2 + n_1)
+    else:
+        positions = np.arange(n_b + n_1, n_b + n_1 + n_2)
+    return _id_offset[ptype] + positions
 
 
 def _ensure_demo_data_directory(func: Callable) -> Callable:
@@ -744,66 +783,12 @@ class ToyHF(_HaloCatalogue):
                     The mask that selects bound particles.
                 """
                 assert isinstance(self._mask_index, int)  # placate mypy
-                if group_name == "gas":
-                    bound_ids = [
-                        # gas IDs group 0
-                        np.arange(1 + _n_g_b // 2, 1 + _n_g_b // 2 + _n_g_1, dtype=int),
-                        # gas IDs group 1
-                        np.arange(1 + _n_g_b + _n_g_1, 1 + _n_g_all, dtype=int),
-                    ][self._mask_index]
-                elif group_name == "dark_matter":
-                    bound_ids = [
-                        # dm IDs group 0
-                        np.arange(
-                            1 + _n_g_all + _n_dm_b // 2,
-                            1 + _n_g_all + _n_dm_b // 2 + _n_dm_1,
-                            dtype=int,
-                        ),
-                        # dm IDs group 1
-                        np.arange(
-                            1 + _n_g_all + _n_dm_b + _n_dm_1,
-                            1 + _n_g_all + _n_dm_all,
-                            dtype=int,
-                        ),
-                    ][self._mask_index]
-                elif group_name == "stars":
-                    bound_ids = [
-                        # star IDs group 0
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all,
-                            1 + _n_g_all + _n_dm_all + _n_s_1,
-                            dtype=int,
-                        ),
-                        # star IDs group 1
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all + _n_s_1,
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2,
-                            dtype=int,
-                        ),
-                    ][self._mask_index]
-                elif group_name == "black_holes":
-                    bound_ids = [
-                        # bh IDs group 0
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2,
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1,
-                            dtype=int,
-                        ),
-                        # bh IDs group 1
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1,
-                            1
-                            + _n_g_all
-                            + _n_dm_all
-                            + _n_s_1
-                            + _n_s_2
-                            + _n_bh_1
-                            + _n_bh_2,
-                            dtype=int,
-                        ),
-                    ][self._mask_index]
-                else:
+                ptype_by_name = {
+                    name: pt for pt, name in _present_particle_types.items()
+                }
+                if group_name not in ptype_by_name:
                     raise ValueError("Unknown particle type.")
+                bound_ids = _id_range(ptype_by_name[group_name], self._mask_index)
                 if load_masked:
                     particle_ids = getattr(
                         getattr(sg, group_name), sg.id_particle_dataset_name
@@ -1581,10 +1566,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             f["ID"].attrs["Dimension_Velocity"] = 0.0
             # pick arbitrary particle in the galaxy to be most bound
             f.create_dataset(
-                "ID_mbp",
-                data=np.array(
-                    [_n_g_all // 2 - _n_g_1 + 1, _n_g_all - _n_g_2 + 1], dtype=int
-                ),
+                "ID_mbp", data=np.array([_id_range(0, 0)[0], _id_range(0, 1)[0]])
             )
             f["ID_mbp"].attrs["Dimension_Length"] = 0.0
             f["ID_mbp"].attrs["Dimension_Mass"] = 0.0
@@ -1592,10 +1574,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             f["ID_mbp"].attrs["Dimension_Velocity"] = 0.0
             # pick arbitrary particle in the galaxy to be potential minimum
             f.create_dataset(
-                "ID_minpot",
-                data=np.array(
-                    [_n_g_all // 2 - _n_g_1 + 2, _n_g_all - _n_g_2 + 2], dtype=int
-                ),
+                "ID_minpot", data=np.array([_id_range(0, 0)[1], _id_range(0, 1)[1]])
             )
             f["ID_minpot"].attrs["Dimension_Length"] = 0.0
             f["ID_minpot"].attrs["Dimension_Mass"] = 0.0
@@ -1728,55 +1707,13 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             )
             f.create_dataset(
                 "Particle_IDs",
+                # all particle types of group 1, then all of group 2
                 data=np.concatenate(
-                    (
-                        # gas IDs group 0
-                        np.arange(1 + _n_g_b // 2, 1 + _n_g_b // 2 + _n_g_1, dtype=int),
-                        # dm IDs group 0
-                        np.arange(
-                            1 + _n_g_all + _n_dm_b // 2,
-                            1 + _n_g_all + _n_dm_b // 2 + _n_dm_1,
-                            dtype=int,
-                        ),
-                        # star IDs group 0
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all,
-                            1 + _n_g_all + _n_dm_all + _n_s_1,
-                            dtype=int,
-                        ),
-                        # bh IDs group 0
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2,
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1,
-                            dtype=int,
-                        ),
-                        # gas IDs group 1
-                        np.arange(1 + _n_g_b + _n_g_1, 1 + _n_g_all, dtype=int),
-                        # dm IDs group 1
-                        np.arange(
-                            1 + _n_g_all + _n_dm_b + _n_dm_1,
-                            1 + _n_g_all + _n_dm_all,
-                            dtype=int,
-                        ),
-                        # star IDs group 1
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all + _n_s_1,
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2,
-                            dtype=int,
-                        ),
-                        # bh IDs group 1
-                        np.arange(
-                            1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1,
-                            1
-                            + _n_g_all
-                            + _n_dm_all
-                            + _n_s_1
-                            + _n_s_2
-                            + _n_bh_1
-                            + _n_bh_2,
-                            dtype=int,
-                        ),
-                    )
+                    [
+                        _id_range(ptype, index)
+                        for index in (0, 1)
+                        for ptype in _present_particle_types
+                    ]
                 ),
             )
             f.create_dataset(
@@ -1806,18 +1743,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             f.create_dataset(
                 "Particle_IDs",
                 data=np.concatenate(
-                    (
-                        np.arange(1 + _n_g_b // 2, dtype=int),
-                        np.arange(
-                            1 + _n_g_b // 2 + _n_g_1, 1 + _n_g_all - _n_g_2, dtype=int
-                        ),
-                        np.arange(1 + _n_g_all, 1 + _n_g_all + _n_dm_b // 2, dtype=int),
-                        np.arange(
-                            1 + _n_g_all + _n_dm_b // 2 + _n_dm_1,
-                            1 + _n_g_all + _n_dm_all - _n_dm_2,
-                            dtype=int,
-                        ),
-                    )
+                    [_id_range(ptype, None) for ptype in _present_particle_types]
                 ),
             )
             f.create_dataset(
@@ -2009,15 +1935,15 @@ def _create_toycaesar(
             f["/galaxy_data/lists"].create_dataset(
                 "glist",
                 data=np.concatenate(
-                    (
-                        np.arange(_n_g_b // 2, _n_g_b // 2 + _n_g_1, dtype=int),
-                        np.arange(_n_g_b + _n_g_1, _n_g_all, dtype=int),
-                    )
+                    [_id_range(0, index) - _id_offset[0] for index in (0, 1)]
                 ),
             )
         if include_slist:
             f["/galaxy_data/lists"].create_dataset(
-                "slist", data=np.arange(_n_s_1 + _n_s_2, dtype=int)
+                "slist",
+                data=np.concatenate(
+                    [_id_range(4, index) - _id_offset[4] for index in (0, 1)]
+                ),
             )
         f["/galaxy_data"].create_dataset(
             "minpotpos",
@@ -2211,10 +2137,9 @@ def _create_toycaesar(
         if include_dmlist:
             f["/halo_data/lists"].create_dataset(
                 "dmlist",
-                data=np.r_[
-                    np.arange(_n_dm_b // 2, _n_dm_b // 2 + _n_dm_1, dtype=int),
-                    np.arange(_n_dm_b + _n_dm_1, _n_dm_all, dtype=int),
-                ],
+                data=np.concatenate(
+                    [_id_range(1, index) - _id_offset[1] for index in (0, 1)]
+                ),
             )
         f["/halo_data/lists"].create_dataset(
             "galaxy_index_list", data=np.array([0, 1], dtype=int)
@@ -2222,14 +2147,16 @@ def _create_toycaesar(
         if include_glist:
             f["/halo_data/lists"].create_dataset(
                 "glist",
-                data=np.r_[
-                    np.arange(_n_g_b // 2, _n_g_b // 2 + _n_g_1, dtype=int),
-                    np.arange(_n_g_b + _n_g_1, _n_g_all, dtype=int),
-                ],
+                data=np.concatenate(
+                    [_id_range(0, index) - _id_offset[0] for index in (0, 1)]
+                ),
             )
         if include_slist:
             f["/halo_data/lists"].create_dataset(
-                "slist", data=np.arange(_n_s_1 + _n_s_2, dtype=int)
+                "slist",
+                data=np.concatenate(
+                    [_id_range(4, index) - _id_offset[4] for index in (0, 1)]
+                ),
             )
         f["/halo_data"].create_dataset(
             "minpotpos",
