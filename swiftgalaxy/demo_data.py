@@ -67,6 +67,83 @@ _age = u.unyt_quantity.from_astropy(
 )
 
 
+def _swift_unit_attrs(
+    *,
+    U_M: float = 0.0,
+    U_L: float = 0.0,
+    U_t: float = 0.0,
+    U_T: float = 0.0,
+    U_I: float = 0.0,
+    a_exp: float = 0.0,
+    h_exp: float = 0.0,
+    description: Optional[str] = None,
+) -> dict[str, Union[NDArray, str]]:
+    """
+    Create the unit metadata attributes of a SWIFT-style hdf5 dataset.
+
+    The conversion factors to CGS are computed from the internal unit system
+    (:obj:`~swiftsimio.metadata.writer.unit_systems.cosmo_units`) and the exponents
+    given. The physical conversion factor also includes the scale factor raised to
+    ``a_exp``. Use as ``dataset.attrs.update(_swift_unit_attrs(...))``.
+
+    Parameters
+    ----------
+    U_M : :obj:`float`, default: ``0.0``
+        Exponent of the mass unit.
+
+    U_L : :obj:`float`, default: ``0.0``
+        Exponent of the length unit.
+
+    U_t : :obj:`float`, default: ``0.0``
+        Exponent of the time unit.
+
+    U_T : :obj:`float`, default: ``0.0``
+        Exponent of the temperature unit.
+
+    U_I : :obj:`float`, default: ``0.0``
+        Exponent of the current unit.
+
+    a_exp : :obj:`float`, default: ``0.0``
+        Exponent of the scale factor.
+
+    h_exp : :obj:`float`, default: ``0.0``
+        Exponent of the reduced Hubble constant.
+
+    description : :obj:`str` (optional), default: ``None``
+        If given, stored as the ``"Description"`` attribute.
+
+    Returns
+    -------
+    :obj:`dict`
+        The attribute names and values.
+    """
+    cgs_factor = (
+        (1 * cosmo_units["mass"]).to_value(u.g) ** U_M
+        * (1 * cosmo_units["length"]).to_value(u.cm) ** U_L
+        * (1 * cosmo_units["time"]).to_value(u.s) ** U_t
+        * (1 * cosmo_units["temperature"]).to_value(u.K) ** U_T
+        * (1 * cosmo_units["current_mks"]).to_value(u.A) ** U_I
+    )
+    attrs: dict[str, Union[NDArray, str]] = {
+        "Conversion factor to CGS (not including cosmological corrections)": np.array(
+            [cgs_factor], dtype=float
+        ),
+        "Conversion factor to physical CGS (including cosmological corrections)": (
+            np.array([cgs_factor * _scale_factor**a_exp], dtype=float)
+        ),
+        "U_I exponent": np.array([U_I], dtype=float),
+        "U_L exponent": np.array([U_L], dtype=float),
+        "U_M exponent": np.array([U_M], dtype=float),
+        "U_T exponent": np.array([U_T], dtype=float),
+        "U_t exponent": np.array([U_t], dtype=float),
+        "a-scale exponent": np.array([a_exp], dtype=float),
+        "h-scale exponent": np.array([h_exp], dtype=float),
+    }
+    if description is not None:
+        attrs["Description"] = description
+    return attrs
+
+
 def _ensure_demo_data_directory(func: Callable) -> Callable:
     """
     Make sure demo data directory exists (decorator).
@@ -1262,36 +1339,12 @@ def _create_toysnap(
             "HydrogenIonizationFractions",
             data=np.array([f_neutral, f_ion], dtype=float).T,
         )
-        hifd.attrs[
-            "Conversion factor to CGS (not including cosmological corrections)"
-        ] = np.array([1.0], dtype=float)
-        hifd.attrs[
-            "Conversion factor to physical CGS (including cosmological corrections)"
-        ] = np.array([1.0], dtype=float)
-        hifd.attrs["U_I exponent"] = np.array([0.0], dtype=float)
-        hifd.attrs["U_L exponent"] = np.array([0.0], dtype=float)
-        hifd.attrs["U_M exponent"] = np.array([0.0], dtype=float)
-        hifd.attrs["U_T exponent"] = np.array([0.0], dtype=float)
-        hifd.attrs["U_t exponent"] = np.array([0.0], dtype=float)
-        hifd.attrs["a-scale exponent"] = np.array([0.0], dtype=float)
-        hifd.attrs["h-scale exponent"] = np.array([0.0], dtype=float)
+        hifd.attrs.update(_swift_unit_attrs())
         mHI_g = (
             np.ones(_n_g_all, dtype=float) * 0.7 * _m_g * f_neutral / 1e10
         )  # 1e10 Msun
         mhid = g.create_dataset("AtomicHydrogenMasses", data=mHI_g, dtype=float)
-        mhid.attrs[
-            "Conversion factor to CGS (not including cosmological corrections)"
-        ] = np.array([1.98841586e43], dtype=float)
-        mhid.attrs[
-            "Conversion factor to physical CGS (including cosmological corrections)"
-        ] = np.array([1.98841586e43], dtype=float)
-        mhid.attrs["U_I exponent"] = np.array([0.0], dtype=float)
-        mhid.attrs["U_L exponent"] = np.array([0.0], dtype=float)
-        mhid.attrs["U_M exponent"] = np.array([1.0], dtype=float)
-        mhid.attrs["U_T exponent"] = np.array([0.0], dtype=float)
-        mhid.attrs["U_t exponent"] = np.array([0.0], dtype=float)
-        mhid.attrs["a-scale exponent"] = np.array([0.0], dtype=float)
-        mhid.attrs["h-scale exponent"] = np.array([0.0], dtype=float)
+        mhid.attrs.update(_swift_unit_attrs(U_M=1))
         T_g = np.concatenate(
             (
                 np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
@@ -1301,19 +1354,7 @@ def _create_toysnap(
             )
         ) * _T_g.to_comoving_value(u.K)
         td = g.create_dataset("Temperatures", data=T_g, dtype=float)
-        td.attrs[
-            "Conversion factor to CGS (not including cosmological corrections)"
-        ] = np.array([1.0], dtype=float)
-        td.attrs[
-            "Conversion factor to physical CGS (including cosmological corrections)"
-        ] = np.array([1.0], dtype=float)
-        td.attrs["U_I exponent"] = np.array([0.0], dtype=float)
-        td.attrs["U_L exponent"] = np.array([0.0], dtype=float)
-        td.attrs["U_M exponent"] = np.array([0.0], dtype=float)
-        td.attrs["U_T exponent"] = np.array([1.0], dtype=float)
-        td.attrs["U_t exponent"] = np.array([0.0], dtype=float)
-        td.attrs["a-scale exponent"] = np.array([0.0], dtype=float)
-        td.attrs["h-scale exponent"] = np.array([0.0], dtype=float)
+        td.attrs.update(_swift_unit_attrs(U_T=1))
 
         if withfof:
             for ptype, n_group_1, n_group_2, n_notgroup in [
@@ -1334,13 +1375,7 @@ def _create_toysnap(
                     ),
                     dtype=int,
                 )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs[
-                    "Conversion factor to CGS (not including cosmological corrections)"
-                ] = np.array([1.0])
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs[
-                    "Conversion factor to physical CGS "
-                    "(including cosmological corrections)"
-                ] = np.array([1.0])
+                f[f"PartType{ptype}/FOFGroupIDs"].attrs.update(_swift_unit_attrs())
                 f[f"PartType{ptype}/FOFGroupIDs"].attrs["Description"] = (
                     b"Friends-Of-Friends ID of the group the particles belong to"
                 )
@@ -1349,27 +1384,6 @@ def _create_toysnap(
                 ] = b"[ - ] "
                 f[f"PartType{ptype}/FOFGroupIDs"].attrs["Lossy compression filter"] = (
                     b"None"
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["U_I exponent"] = np.array(
-                    [0.0]
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["U_L exponent"] = np.array(
-                    [0.0]
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["U_M exponent"] = np.array(
-                    [0.0]
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["U_T exponent"] = np.array(
-                    [0.0]
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["U_t exponent"] = np.array(
-                    [0.0]
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["a-scale exponent"] = np.array(
-                    [0.0]
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["h-scale exponent"] = np.array(
-                    [0.0]
                 )
 
     return
@@ -2736,28 +2750,19 @@ def _create_toysoap(
             soap_hhi = f["SOAP"].create_dataset(
                 "HostHaloIndex", data=np.array([-1, -1]), dtype=int
             )
-            soap_hhi.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([1.0])
-            soap_hhi.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([1.0])
-            soap_hhi.attrs["Description"] = (
-                "Index (within the SOAP arrays) of the top level "
-                "parent of this subhalo. -1 for central subhalos."
+            soap_hhi.attrs.update(
+                _swift_unit_attrs(
+                    description=(
+                        "Index (within the SOAP arrays) of the top level parent of this"
+                        " subhalo. -1 for central subhalos."
+                    )
+                )
             )
             soap_hhi.attrs["Is Compressed"] = np.True_
             soap_hhi.attrs["Lossy compression filter"] = "None"
             soap_hhi.attrs["Masked"] = np.False_
             soap_hhi.attrs["Property can be converted to comoving"] = np.array([0])
-            soap_hhi.attrs["U_I exponent"] = np.array([0.0])
-            soap_hhi.attrs["U_L exponent"] = np.array([0.0])
-            soap_hhi.attrs["U_M exponent"] = np.array([0.0])
-            soap_hhi.attrs["U_T exponent"] = np.array([0.0])
-            soap_hhi.attrs["U_t exponent"] = np.array([0.0])
             soap_hhi.attrs["Value stored as physical"] = np.array([1])
-            soap_hhi.attrs["a-scale exponent"] = np.array([0.0])
-            soap_hhi.attrs["h-scale exponent"] = np.array([0.0])
             for i_so, so in enumerate(
                 [
                     "/BoundSubhalo",
@@ -2811,26 +2816,14 @@ def _create_toysoap(
                     + i_so * 0.001,
                     dtype=float,
                 )
-                com_ds.attrs[
-                    "Conversion factor to CGS (not including cosmological corrections)"
-                ] = np.array([3.08567758e24])
-                com_ds.attrs[
-                    "Conversion factor to physical CGS (including cosmological "
-                    "corrections)"
-                ] = np.array([3.08567758e24])
-                com_ds.attrs["Description"] = "Centre of mass."
+                com_ds.attrs.update(
+                    _swift_unit_attrs(U_L=1, a_exp=1, description="Centre of mass.")
+                )
                 com_ds.attrs["Is Compressed"] = np.True_
                 com_ds.attrs["Lossy compression filter"] = "DScale5"
                 com_ds.attrs["Masked"] = np.False_
                 com_ds.attrs["Property can be converted to comoving"] = np.array([1])
-                com_ds.attrs["U_I exponent"] = np.array([0.0])
-                com_ds.attrs["U_L exponent"] = np.array([1.0])
-                com_ds.attrs["U_M exponent"] = np.array([0.0])
-                com_ds.attrs["U_T exponent"] = np.array([0.0])
-                com_ds.attrs["U_t exponent"] = np.array([0.0])
                 com_ds.attrs["Value stored as physical"] = np.array([0])
-                com_ds.attrs["a-scale exponent"] = np.array([1])
-                com_ds.attrs["h-scale exponent"] = np.array([0.0])
                 comv_ds = f[so].create_dataset(
                     "CentreOfMassVelocity",
                     data=np.array(
@@ -2842,50 +2835,31 @@ def _create_toysoap(
                     + i_so,
                     dtype=float,
                 )
-                comv_ds.attrs[
-                    "Conversion factor to CGS (not including cosmological corrections)"
-                ] = np.array([100000.0])
-                comv_ds.attrs[
-                    "Conversion factor to physical CGS (including cosmological "
-                    "corrections)"
-                ] = np.array([100000.0])
-                comv_ds.attrs["Description"] = "Centre of mass velocity."
+                comv_ds.attrs.update(
+                    _swift_unit_attrs(
+                        U_L=1, U_t=-1, a_exp=1, description="Centre of mass velocity."
+                    )
+                )
                 comv_ds.attrs["Is Compressed"] = np.True_
                 comv_ds.attrs["Lossy compression filter"] = "DScale1"
                 comv_ds.attrs["Masked"] = np.False_
                 comv_ds.attrs["Property can be converted to comoving"] = np.array([1])
-                comv_ds.attrs["U_I exponent"] = np.array([0.0])
-                comv_ds.attrs["U_L exponent"] = np.array([1.0])
-                comv_ds.attrs["U_M exponent"] = np.array([0.0])
-                comv_ds.attrs["U_T exponent"] = np.array([0.0])
-                comv_ds.attrs["U_t exponent"] = np.array([-1.0])
                 comv_ds.attrs["Value stored as physical"] = np.array([0])
-                comv_ds.attrs["a-scale exponent"] = np.array([1])
-                comv_ds.attrs["h-scale exponent"] = np.array([0.0])
             er = f["BoundSubhalo"].create_dataset(
                 "EncloseRadius", data=np.array([0.1, 0.1]), dtype=float
             )
-            er.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            er.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            er.attrs["Description"] = (
-                "Radius of the particle furthest from the halo centre"
+            er.attrs.update(
+                _swift_unit_attrs(
+                    U_L=1,
+                    a_exp=1,
+                    description="Radius of the particle furthest from the halo centre",
+                )
             )
             er.attrs["Is Compressed"] = np.True_
             er.attrs["Lossy compression filter"] = "FMantissa9"
             er.attrs["Masked"] = np.False_
             er.attrs["Property can be converted to comoving"] = np.array([1])
-            er.attrs["U_I exponent"] = np.array([0.0])
-            er.attrs["U_L exponent"] = np.array([1.0])
-            er.attrs["U_M exponent"] = np.array([0.0])
-            er.attrs["U_T exponent"] = np.array([0.0])
-            er.attrs["U_t exponent"] = np.array([0.0])
             er.attrs["Value stored as physical"] = np.array([0])
-            er.attrs["a-scale exponent"] = np.array([1])
-            er.attrs["h-scale exponent"] = np.array([0.0])
             f["Cells"].create_dataset(
                 "Centres", data=np.array([[2.5, 5, 5], [7.5, 5, 5]], dtype=float)
             )
@@ -2917,28 +2891,21 @@ def _create_toysoap(
                 ),
                 dtype=float,
             )
-            fof_c.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            fof_c.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            fof_c.attrs["Description"] = (
-                "Centre of mass of the host FOF halo of this subhalo. "
-                "Zero for satellite and hostless subhalos."
+            fof_c.attrs.update(
+                _swift_unit_attrs(
+                    U_L=1,
+                    a_exp=1,
+                    description=(
+                        "Centre of mass of the host FOF halo of this subhalo. Zero for "
+                        "satellite and hostless subhalos."
+                    ),
+                )
             )
             fof_c.attrs["Is Compressed"] = np.True_
             fof_c.attrs["Lossy compression filter"] = "DScale5"
             fof_c.attrs["Masked"] = np.False_
             fof_c.attrs["Property can be converted to comoving"] = np.array([1])
-            fof_c.attrs["U_I exponent"] = np.array([0.0])
-            fof_c.attrs["U_L exponent"] = np.array([1.0])
-            fof_c.attrs["U_M exponent"] = np.array([0.0])
-            fof_c.attrs["U_T exponent"] = np.array([0.0])
-            fof_c.attrs["U_t exponent"] = np.array([0.0])
             fof_c.attrs["Value stored as physical"] = np.array([0])
-            fof_c.attrs["a-scale exponent"] = np.array([1])
-            fof_c.attrs["h-scale exponent"] = np.array([0.0])
             fof_m = f["InputHalos/FOF"].create_dataset(
                 "Masses",
                 data=np.array(
@@ -2959,28 +2926,20 @@ def _create_toysoap(
                 ),
                 dtype=float,
             )
-            fof_m.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([1.98841e43])
-            fof_m.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([1.98841e43])
-            fof_m.attrs["Description"] = (
-                "Mass of the host FOF halo of this subhalo. "
-                "Zero for satellite and hostless subhalos."
+            fof_m.attrs.update(
+                _swift_unit_attrs(
+                    U_M=1,
+                    description=(
+                        "Mass of the host FOF halo of this subhalo. Zero for satellite "
+                        "and hostless subhalos."
+                    ),
+                )
             )
             fof_m.attrs["Is Compressed"] = np.True_
             fof_m.attrs["Lossy compression filter"] = "FMantissa9"
             fof_m.attrs["Masked"] = np.False_
             fof_m.attrs["Property can be converted to comoving"] = np.array([1])
-            fof_m.attrs["U_I exponent"] = np.array([0.0])
-            fof_m.attrs["U_L exponent"] = np.array([0.0])
-            fof_m.attrs["U_M exponent"] = np.array([1.0])
-            fof_m.attrs["U_T exponent"] = np.array([0.0])
-            fof_m.attrs["U_t exponent"] = np.array([0.0])
             fof_m.attrs["Value stored as physical"] = np.array([1])
-            fof_m.attrs["a-scale exponent"] = np.array([0])
-            fof_m.attrs["h-scale exponent"] = np.array([0.0])
             fof_s = f["InputHalos/FOF"].create_dataset(
                 "Sizes",
                 data=np.array(
@@ -2991,78 +2950,51 @@ def _create_toysoap(
                 ),
                 dtype=int,
             )
-            fof_s.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([1.0])
-            fof_s.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([1.0])
-            fof_s.attrs["Description"] = (
-                "Number of particles in the host FOF halo of this subhalo. "
-                "Zero for satellite and hostless subhalos."
+            fof_s.attrs.update(
+                _swift_unit_attrs(
+                    description=(
+                        "Number of particles in the host FOF halo of this subhalo. Zero"
+                        " for satellite and hostless subhalos."
+                    )
+                )
             )
             fof_s.attrs["Is Compressed"] = np.True_
             fof_s.attrs["Lossy compression filter"] = "None"
             fof_s.attrs["Masked"] = np.False_
             fof_s.attrs["Property can be converted to comoving"] = np.array([0])
-            fof_s.attrs["U_I exponent"] = np.array([0.0])
-            fof_s.attrs["U_L exponent"] = np.array([0.0])
-            fof_s.attrs["U_M exponent"] = np.array([0.0])
-            fof_s.attrs["U_T exponent"] = np.array([0.0])
-            fof_s.attrs["U_t exponent"] = np.array([0.0])
             fof_s.attrs["Value stored as physical"] = np.array([1])
-            fof_s.attrs["a-scale exponent"] = np.array([0.0])
-            fof_s.attrs["h-scale exponent"] = np.array([0.0])
             hbt_hostfof = f["InputHalos/HBTplus"].create_dataset(
                 "HostFOFId", data=np.array([1, 2]), dtype=int
             )
-            hbt_hostfof.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([1.0])
-            hbt_hostfof.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([1.0])
-            hbt_hostfof.attrs["Description"] = (
-                "ID of the host FOF halo of this subhalo. "
-                "Hostless halos have HostFOFId == -1"
+            hbt_hostfof.attrs.update(
+                _swift_unit_attrs(
+                    description=(
+                        "ID of the host FOF halo of this subhalo. Hostless halos have "
+                        "HostFOFId == -1"
+                    )
+                )
             )
             hbt_hostfof.attrs["Is Compressed"] = np.True_
             hbt_hostfof.attrs["Lossy compression filter"] = "None"
             hbt_hostfof.attrs["Masked"] = np.False_
             hbt_hostfof.attrs["Property can be converted to comoving"] = np.array([0])
-            hbt_hostfof.attrs["U_I exponent"] = np.array([0.0])
-            hbt_hostfof.attrs["U_L exponent"] = np.array([0.0])
-            hbt_hostfof.attrs["U_M exponent"] = np.array([0.0])
-            hbt_hostfof.attrs["U_T exponent"] = np.array([0.0])
-            hbt_hostfof.attrs["U_t exponent"] = np.array([0.0])
             hbt_hostfof.attrs["Value stored as physical"] = np.array([1])
-            hbt_hostfof.attrs["a-scale exponent"] = np.array([0.0])
-            hbt_hostfof.attrs["h-scale exponent"] = np.array([0.0])
             hci = f["InputHalos"].create_dataset(
                 "HaloCatalogueIndex", data=np.array([1111, 2222]), dtype=int
             )
-            hci.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([1.0])
-            hci.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([1.0])
-            hci.attrs["Description"] = (
-                "Index of this halo in the original halo finder catalogue "
-                "(first halo has index=0)."
+            hci.attrs.update(
+                _swift_unit_attrs(
+                    description=(
+                        "Index of this halo in the original halo finder catalogue "
+                        "(first halo has index=0)."
+                    )
+                )
             )
             hci.attrs["Is Compressed"] = np.True_
             hci.attrs["Lossy compression filter"] = "None"
             hci.attrs["Masked"] = np.False_
             hci.attrs["Property can be converted to comoving"] = np.array([0])
-            hci.attrs["U_I exponent"] = np.array([0.0])
-            hci.attrs["U_L exponent"] = np.array([0.0])
-            hci.attrs["U_M exponent"] = np.array([0.0])
-            hci.attrs["U_T exponent"] = np.array([0.0])
-            hci.attrs["U_t exponent"] = np.array([0.0])
             hci.attrs["Value stored as physical"] = np.array([1])
-            hci.attrs["a-scale exponent"] = np.array([0.0])
-            hci.attrs["h-scale exponent"] = np.array([0.0])
             hcentre = f["InputHalos"].create_dataset(
                 "HaloCentre",
                 data=np.array(
@@ -3073,55 +3005,39 @@ def _create_toysoap(
                 ),
                 dtype=float,
             )
-            hcentre.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            hcentre.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            hcentre.attrs["Description"] = (
-                "The centre of the subhalo as given by the halo finder. "
-                "Used as reference for all relative positions. "
-                "For VR and HBTplus this is equal to the position of the most bound "
-                "particle in the subhalo."
+            hcentre.attrs.update(
+                _swift_unit_attrs(
+                    U_L=1,
+                    a_exp=1,
+                    description=(
+                        "The centre of the subhalo as given by the halo finder. Used as"
+                        " reference for all relative positions. For VR and HBTplus this"
+                        " is equal to the position of the most bound particle in the "
+                        "subhalo."
+                    ),
+                )
             )
             hcentre.attrs["Is Compressed"] = np.True_
             hcentre.attrs["Lossy compression filter"] = "DScale5"
             hcentre.attrs["Masked"] = np.False_
             hcentre.attrs["Property can be converted to comoving"] = np.array([1])
-            hcentre.attrs["U_I exponent"] = np.array([0.0])
-            hcentre.attrs["U_L exponent"] = np.array([1.0])
-            hcentre.attrs["U_M exponent"] = np.array([0.0])
-            hcentre.attrs["U_T exponent"] = np.array([0.0])
-            hcentre.attrs["U_t exponent"] = np.array([0.0])
             hcentre.attrs["Value stored as physical"] = np.array([0])
-            hcentre.attrs["a-scale exponent"] = np.array([1])
-            hcentre.attrs["h-scale exponent"] = np.array([0.0])
             iscent = f["InputHalos"].create_dataset(
                 "IsCentral", data=np.array([1, 1]), dtype=int
             )
-            iscent.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([1.0])
-            iscent.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([1.0])
-            iscent.attrs["Description"] = (
-                "Whether the halo finder flagged the halo as "
-                "central (1) or satellite (0)."
+            iscent.attrs.update(
+                _swift_unit_attrs(
+                    description=(
+                        "Whether the halo finder flagged the halo as central (1) or "
+                        "satellite (0)."
+                    )
+                )
             )
             iscent.attrs["Is Compressed"] = np.True_
             iscent.attrs["Lossy compression filter"] = "None"
             iscent.attrs["Masked"] = np.False_
             iscent.attrs["Property can be converted to comoving"] = np.array([0])
-            iscent.attrs["U_I exponent"] = np.array([0.0])
-            iscent.attrs["U_L exponent"] = np.array([0.0])
-            iscent.attrs["U_M exponent"] = np.array([0.0])
-            iscent.attrs["U_T exponent"] = np.array([0.0])
-            iscent.attrs["U_t exponent"] = np.array([0.0])
             iscent.attrs["Value stored as physical"] = np.array([1])
-            iscent.attrs["a-scale exponent"] = np.array([0.0])
-            iscent.attrs["h-scale exponent"] = np.array([0.0])
             nbp = f["InputHalos"].create_dataset(
                 "NumberOfBoundParticles",
                 data=np.array(
@@ -3132,52 +3048,36 @@ def _create_toysoap(
                 ),
                 dtype=int,
             )
-            nbp.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([1.0])
-            nbp.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([1.0])
-            nbp.attrs["Description"] = "Total number of particles bound to the subhalo."
+            nbp.attrs.update(
+                _swift_unit_attrs(
+                    description="Total number of particles bound to the subhalo."
+                )
+            )
             nbp.attrs["Is Compressed"] = np.True_
             nbp.attrs["Lossy compression filter"] = "None"
             nbp.attrs["Masked"] = np.False_
             nbp.attrs["Property can be converted to comoving"] = np.array([0])
-            nbp.attrs["U_I exponent"] = np.array([0.0])
-            nbp.attrs["U_L exponent"] = np.array([0.0])
-            nbp.attrs["U_M exponent"] = np.array([0.0])
-            nbp.attrs["U_T exponent"] = np.array([0.0])
-            nbp.attrs["U_t exponent"] = np.array([0.0])
             nbp.attrs["Value stored as physical"] = np.array([1])
-            nbp.attrs["a-scale exponent"] = np.array([0.0])
-            nbp.attrs["h-scale exponent"] = np.array([0.0])
             r200 = f["SO/200_crit"].create_dataset(
                 "SORadius",
                 data=np.array([0.2, 0.2]),
                 dtype=float,
             )
-            r200.attrs[
-                "Conversion factor to CGS (not including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            r200.attrs[
-                "Conversion factor to physical CGS (including cosmological corrections)"
-            ] = np.array([3.08567758e24])
-            r200.attrs["Description"] = (
-                "Radius of a sphere within which the density is 200 times the critical "
-                "value."
+            r200.attrs.update(
+                _swift_unit_attrs(
+                    U_L=1,
+                    a_exp=1,
+                    description=(
+                        "Radius of a sphere within which the density is 200 times the "
+                        "critical value."
+                    ),
+                )
             )
             r200.attrs["Is Compressed"] = np.True_
             r200.attrs["Lossy compression filter"] = "DScale5"
             r200.attrs["Masked"] = np.False_
             r200.attrs["Property can be converted to comoving"] = np.array([1])
-            r200.attrs["U_I exponent"] = np.array([0.0])
-            r200.attrs["U_L exponent"] = np.array([1.0])
-            r200.attrs["U_M exponent"] = np.array([0.0])
-            r200.attrs["U_T exponent"] = np.array([0.0])
-            r200.attrs["U_t exponent"] = np.array([0.0])
             r200.attrs["Value stored as physical"] = np.array([0])
-            r200.attrs["a-scale exponent"] = np.array([1])
-            r200.attrs["h-scale exponent"] = np.array([0.0])
 
     if create_membership:
         if not Path(f"{membership_filebase}.0.hdf5").is_file():
@@ -3272,63 +3172,30 @@ def _create_toysoap(
                     ds_rank = g.create_dataset(
                         "Rank_bound", data=ranks[ptype], dtype=int
                     )
-                    ds_fof.attrs[
-                        "Conversion factor to physical CGS "
-                        "(including cosmological corrections)"
-                    ] = np.array([1.0])
-                    ds_fof.attrs[
-                        "Conversion factor to CGS "
-                        "(not including cosmological corrections)"
-                    ] = np.array([1.0])
-                    ds_fof.attrs["Description"] = (
-                        "Friends-Of-Friends ID of the group "
-                        "in which this particle is a member, of -1 if none"
+                    ds_fof.attrs.update(
+                        _swift_unit_attrs(
+                            description=(
+                                "Friends-Of-Friends ID of the group in which this "
+                                "particle is a member, of -1 if none"
+                            )
+                        )
                     )
-                    ds_fof.attrs["U_I exponent"] = np.array([0.0])
-                    ds_fof.attrs["U_L exponent"] = np.array([0.0])
-                    ds_fof.attrs["U_M exponent"] = np.array([0.0])
-                    ds_fof.attrs["U_T exponent"] = np.array([0.0])
-                    ds_fof.attrs["U_t exponent"] = np.array([0.0])
-                    ds_fof.attrs["a-scale exponent"] = np.array([0.0])
-                    ds_fof.attrs["h-scale exponent"] = np.array([0.0])
-                    ds_grnr.attrs[
-                        "Conversion factor to physical CGS "
-                        "(including cosmological corrections)"
-                    ] = np.array([1.0])
-                    ds_grnr.attrs[
-                        "Conversion factor to CGS (not including cosmological "
-                        "corrections)"
-                    ] = np.array([1.0])
-                    ds_grnr.attrs["Description"] = (
-                        "Index of halo in which this particle "
-                        "is a bound member, or -1 if none"
+                    ds_grnr.attrs.update(
+                        _swift_unit_attrs(
+                            description=(
+                                "Index of halo in which this particle is a bound "
+                                "member, or -1 if none"
+                            )
+                        )
                     )
-                    ds_grnr.attrs["U_I exponent"] = np.array([0.0])
-                    ds_grnr.attrs["U_L exponent"] = np.array([0.0])
-                    ds_grnr.attrs["U_M exponent"] = np.array([0.0])
-                    ds_grnr.attrs["U_T exponent"] = np.array([0.0])
-                    ds_grnr.attrs["U_t exponent"] = np.array([0.0])
-                    ds_grnr.attrs["a-scale exponent"] = np.array([0.0])
-                    ds_grnr.attrs["h-scale exponent"] = np.array([0.0])
-                    ds_rank.attrs[
-                        "Conversion factor to physical CGS "
-                        "(including cosmological corrections)"
-                    ] = np.array([1.0])
-                    ds_rank.attrs[
-                        "Conversion factor to CGS (not including cosmological "
-                        "corrections)"
-                    ] = np.array([1.0])
-                    ds_rank.attrs["Description"] = (
-                        "Ranking by binding energy of the "
-                        "bound particles (first in halo=0), or -1 if not bound"
+                    ds_rank.attrs.update(
+                        _swift_unit_attrs(
+                            description=(
+                                "Ranking by binding energy of the bound particles "
+                                "(first in halo=0), or -1 if not bound"
+                            )
+                        )
                     )
-                    ds_rank.attrs["U_I exponent"] = np.array([0.0])
-                    ds_rank.attrs["U_L exponent"] = np.array([0.0])
-                    ds_rank.attrs["U_M exponent"] = np.array([0.0])
-                    ds_rank.attrs["U_T exponent"] = np.array([0.0])
-                    ds_rank.attrs["U_t exponent"] = np.array([0.0])
-                    ds_rank.attrs["a-scale exponent"] = np.array([0.0])
-                    ds_rank.attrs["h-scale exponent"] = np.array([0.0])
     if create_virtual_snapshot:
         if not Path(virtual_snapshot_filename).is_file():
             from SOAP.compression.make_virtual_snapshot import make_virtual_snapshot
