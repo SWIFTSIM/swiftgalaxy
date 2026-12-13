@@ -6,7 +6,7 @@ import numpy as np
 import unyt as u
 from types import EllipsisType
 from typing import Optional, Callable, Union, List, Sequence
-from numpy.typing import NDArray
+from numpy.typing import ArrayLike, NDArray
 from astropy.cosmology import LambdaCDM
 from astropy import units as U
 from swiftsimio.objects import cosmo_array, _AHelper
@@ -46,6 +46,13 @@ _n_s_all = _n_s_1 + _n_s_2
 _n_bh_1 = 1
 _n_bh_2 = 1
 _n_bh_all = _n_bh_1 + _n_bh_2
+# (background, group 1, group 2) particle counts by particle type
+_n_by_ptype = {
+    0: (_n_g_b, _n_g_1, _n_g_2),
+    1: (_n_dm_b, _n_dm_1, _n_dm_2),
+    4: (0, _n_s_1, _n_s_2),
+    5: (0, _n_bh_1, _n_bh_2),
+}
 _m_g = 1e3 * u.solMass * _a.comoving**0
 _T_g = 1e4 * u.K * _a.comoving**0
 _m_dm = 1e4 * u.solMass * _a.comoving**0
@@ -202,6 +209,48 @@ def _swift_storage_attrs(
         ),
         "Value stored as physical": np.array([int(stored_as_physical)]),
     }
+
+
+def _with_background(
+    ptype: int, background: ArrayLike, group_1: ArrayLike, group_2: ArrayLike
+) -> NDArray:
+    """
+    Arrange per-particle values in the order particles are stored in the snapshot.
+
+    For each particle type the order is: first half of the background particles,
+    particles of group 1, second half of the background particles, particles of
+    group 2. The counts of each are taken from ``_n_by_ptype``.
+
+    Parameters
+    ----------
+    ptype : :obj:`int`
+        The particle type (``0``, ``1``, ``4`` or ``5``).
+
+    background : :obj:`~numpy.typing.ArrayLike`
+        Values for background particles: a scalar (filled in for every background
+        particle) or an array with one entry per background particle.
+
+    group_1 : :obj:`~numpy.typing.ArrayLike`
+        Values for group 1 particles: a scalar or an array with one entry per particle.
+
+    group_2 : :obj:`~numpy.typing.ArrayLike`
+        Values for group 2 particles: a scalar or an array with one entry per particle.
+
+    Returns
+    -------
+    :class:`~numpy.ndarray`
+        The values for all particles of this type, in storage order.
+    """
+    n_b, n_1, n_2 = _n_by_ptype[ptype]
+    bg = np.broadcast_to(background, (n_b,))
+    return np.concatenate(
+        (
+            bg[: n_b // 2],
+            np.broadcast_to(group_1, (n_1,)),
+            bg[n_b // 2 :],
+            np.broadcast_to(group_2, (n_2,)),
+        )
+    )
 
 
 def _ensure_demo_data_directory(func: Callable) -> Callable:
@@ -971,14 +1020,8 @@ def _create_toysnap(
         np.ones(_n_g_all, dtype=float) * _m_g
     )
     getattr(sd, _present_particle_types[0]).internal_energy = (
-        np.concatenate(
-            (
-                np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
-                np.ones(_n_g_1, dtype=float) / 10,  # 1e3 K
-                np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
-                np.ones(_n_g_2, dtype=float) / 10,  # 1e3 K
-            )
-        )
+        # 1e4 K background, 1e3 K in galaxies
+        _with_background(0, 1.0, 0.1, 0.1)
         * _T_g.to_comoving_value(u.K)
         / _m_g.to_comoving_value(u.solMass)
         * (u.kb * u.K / u.solMass)
@@ -1405,34 +1448,16 @@ def _create_toysnap(
         )  # 1e10 Msun
         mhid = g.create_dataset("AtomicHydrogenMasses", data=mHI_g, dtype=float)
         mhid.attrs.update(_swift_unit_attrs(U_M=1))
-        T_g = np.concatenate(
-            (
-                np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
-                np.ones(_n_g_1, dtype=float) / 10,  # 1e3 K
-                np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
-                np.ones(_n_g_2, dtype=float) / 10,  # 1e3 K
-            )
-        ) * _T_g.to_comoving_value(u.K)
+        # 1e4 K background, 1e3 K in galaxies
+        T_g = _with_background(0, 1.0, 0.1, 0.1) * _T_g.to_comoving_value(u.K)
         td = g.create_dataset("Temperatures", data=T_g, dtype=float)
         td.attrs.update(_swift_unit_attrs(U_T=1))
 
         if withfof:
-            for ptype, n_group_1, n_group_2, n_notgroup in [
-                (0, _n_g_1, _n_g_2, _n_g_b),
-                (1, _n_dm_1, _n_dm_2, _n_dm_b),
-                (4, _n_s_1, _n_s_2, 0),
-                (5, _n_bh_1, _n_bh_2, 0),
-            ]:
+            for ptype in _present_particle_types:
                 f[f"PartType{ptype}"].create_dataset(
                     "FOFGroupIDs",
-                    data=np.concatenate(
-                        (
-                            np.ones(n_notgroup // 2, dtype=int) * 2**31 - 1,
-                            np.ones(n_group_1, dtype=int),
-                            np.ones(n_notgroup // 2, dtype=int) * 2**31 - 1,
-                            np.ones(n_group_2, dtype=int) * 2,
-                        )
-                    ),
+                    data=_with_background(ptype, 2**31 - 1, 1, 2),
                     dtype=int,
                 )
                 f[f"PartType{ptype}/FOFGroupIDs"].attrs.update(_swift_unit_attrs())
@@ -2081,52 +2106,37 @@ def _create_toycaesar(
         if include_bhlist:
             f["/global_lists"].create_dataset(
                 "galaxy_bhlist",
-                data=np.r_[np.zeros(_n_bh_1, dtype=int), np.ones(_n_bh_2, dtype=int)],
+                data=_with_background(5, -1, 0, 1),
             )
         if include_glist:
             f["/global_lists"].create_dataset(
                 "galaxy_glist",
-                data=np.r_[
-                    -np.ones(_n_g_b // 2, dtype=int),
-                    np.zeros(_n_g_1, dtype=int),
-                    -np.ones(_n_g_b // 2, dtype=int),
-                    np.ones(_n_g_2, dtype=int),
-                ],
+                data=_with_background(0, -1, 0, 1),
             )
         if include_slist:
             f["/global_lists"].create_dataset(
                 "galaxy_slist",
-                data=np.r_[np.zeros(_n_s_1, dtype=int), np.ones(_n_s_2, dtype=int)],
+                data=_with_background(4, -1, 0, 1),
             )
         if include_bhlist:
             f["/global_lists"].create_dataset(
                 "halo_bhlist",
-                data=np.r_[np.zeros(_n_bh_1, dtype=int), np.ones(_n_bh_2, dtype=int)],
+                data=_with_background(5, -1, 0, 1),
             )
         if include_dmlist:
             f["/global_lists"].create_dataset(
                 "halo_dmlist",
-                data=np.r_[
-                    -np.ones(_n_dm_b // 2, dtype=int),
-                    np.zeros(_n_dm_1, dtype=int),
-                    -np.ones(_n_dm_b // 2, dtype=int),
-                    np.ones(_n_dm_2, dtype=int),
-                ],
+                data=_with_background(1, -1, 0, 1),
             )
         if include_glist:
             f["/global_lists"].create_dataset(
                 "halo_glist",
-                data=np.r_[
-                    -np.ones(_n_g_b // 2, dtype=int),
-                    np.zeros(_n_g_1, dtype=int),
-                    -np.ones(_n_g_b // 2, dtype=int),
-                    np.ones(_n_g_2, dtype=int),
-                ],
+                data=_with_background(0, -1, 0, 1),
             )
         if include_slist:
             f["/global_lists"].create_dataset(
                 "halo_slist",
-                data=np.r_[np.zeros(_n_s_1, dtype=int), np.ones(_n_s_2, dtype=int)],
+                data=_with_background(4, -1, 0, 1),
             )
         f.create_group("halo_data")
         f["/halo_data"].create_dataset("GroupID", data=np.array([0, 1], dtype=int))
@@ -3157,94 +3167,25 @@ def _create_toysoap(
         if not Path(f"{membership_filebase}.0.hdf5").is_file():
             Path(membership_filebase).parent.mkdir(exist_ok=True)
             with h5py.File(f"{membership_filebase}.0.hdf5", "w") as f:
-                fof_ids = {
-                    0: np.concatenate(
-                        (
-                            np.ones(_n_g_b // 2, dtype=int) * 2147483647,
-                            np.ones(_n_g_1, dtype=int),
-                            np.ones(_n_g_b // 2, dtype=int) * 2147483647,
-                            np.ones(_n_g_2, dtype=int) * 2,
-                        )
-                    ),
-                    1: np.concatenate(
-                        (
-                            np.ones(_n_dm_b // 2, dtype=int) * 2147483647,
-                            np.ones(_n_dm_1, dtype=int),
-                            np.ones(_n_dm_b // 2, dtype=int) * 2147483647,
-                            np.ones(_n_dm_2, dtype=int) * 2,
-                        )
-                    ),
-                    4: np.concatenate(
-                        (np.ones(_n_s_1, dtype=int), np.ones(_n_s_2, dtype=int) * 2)
-                    ),
-                    5: np.concatenate(
-                        (np.ones(_n_bh_1, dtype=int), np.ones(_n_bh_2, dtype=int) * 2)
-                    ),
-                }
-                grnrs = {
-                    0: np.concatenate(
-                        (
-                            -np.ones(_n_g_b // 2, dtype=int),
-                            np.ones(_n_g_1, dtype=int) * 1111,
-                            -np.ones(_n_g_b // 2, dtype=int),
-                            np.ones(_n_g_2, dtype=int) * 2222,
-                        )
-                    ),
-                    1: np.concatenate(
-                        (
-                            -np.ones(_n_dm_b // 2, dtype=int),
-                            np.ones(_n_dm_1, dtype=int) * 1111,
-                            -np.ones(_n_dm_b // 2, dtype=int),
-                            np.ones(_n_dm_2, dtype=int) * 2222,
-                        )
-                    ),
-                    4: np.concatenate(
-                        (
-                            np.ones(_n_s_1, dtype=int) * 1111,
-                            np.ones(_n_s_2, dtype=int) * 2222,
-                        )
-                    ),
-                    5: np.concatenate(
-                        (
-                            np.ones(_n_bh_1, dtype=int) * 1111,
-                            np.ones(_n_bh_2, dtype=int) * 2222,
-                        )
-                    ),
-                }
-                ranks = {
-                    0: np.concatenate(
-                        (
-                            -np.ones(_n_g_b // 2, dtype=int),
-                            np.arange(_n_g_1, dtype=int),
-                            -np.ones(_n_g_b // 2, dtype=int),
-                            np.arange(_n_g_2, dtype=int),
-                        )
-                    ),
-                    1: np.concatenate(
-                        (
-                            -np.ones(_n_dm_b // 2, dtype=int),
-                            np.arange(_n_dm_1, dtype=int),
-                            -np.ones(_n_dm_b // 2, dtype=int),
-                            np.arange(_n_dm_2, dtype=int),
-                        )
-                    ),
-                    4: np.concatenate(
-                        (np.arange(_n_s_1, dtype=int), np.arange(_n_s_2, dtype=int))
-                    ),
-                    5: np.concatenate(
-                        (np.arange(_n_bh_1, dtype=int), np.arange(_n_bh_2, dtype=int))
-                    ),
-                }
-                for ptype in (0, 1, 4, 5):
+                for ptype in _present_particle_types:
+                    _, n_1, n_2 = _n_by_ptype[ptype]
                     g = f.create_group(f"PartType{ptype}")
                     ds_fof = g.create_dataset(
-                        "FOFGroupIDs", data=fof_ids[ptype], dtype=int
+                        "FOFGroupIDs",
+                        data=_with_background(ptype, 2**31 - 1, 1, 2),
+                        dtype=int,
                     )
                     ds_grnr = g.create_dataset(
-                        "GroupNr_bound", data=grnrs[ptype], dtype=int
+                        "GroupNr_bound",
+                        data=_with_background(ptype, -1, 1111, 2222),
+                        dtype=int,
                     )
                     ds_rank = g.create_dataset(
-                        "Rank_bound", data=ranks[ptype], dtype=int
+                        "Rank_bound",
+                        data=_with_background(
+                            ptype, -1, np.arange(n_1), np.arange(n_2)
+                        ),
+                        dtype=int,
                     )
                     ds_fof.attrs.update(
                         _swift_unit_attrs(
