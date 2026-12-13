@@ -61,10 +61,17 @@ _id_offset = {
     5: 1 + _n_g_all + _n_dm_all + _n_s_all,
 }
 _m_g = 1e3 * u.solMass * _a.comoving**0
-_T_g = 1e4 * u.K * _a.comoving**0
 _m_dm = 1e4 * u.solMass * _a.comoving**0
 _m_s = 1e3 * u.solMass * _a.comoving**0
 _m_bh = 1e6 * u.solMass * _a.comoving**0
+# toy galaxy structure: lengths in comoving Mpc, speeds in km/s
+_gas_disc: dict[str, float] = dict(radius=0.01, height=0.001, v_rot=100, v_z=10)
+_star_disc: dict[str, float] = dict(radius=0.005, height=0.0005, v_rot=50, v_z=10)
+_dm_halo: dict[str, float] = dict(radius=0.1, sigma_v=100)
+_v_background = 1.0  # km/s, velocity range of background particles
+_bh_offset = 3e-6  # Mpc, black holes offset from centre to avoid r==0 warnings
+_T_g_background = 1e4  # K
+_T_g_galaxy = 1e3  # K
 
 _Om_m = 0.3
 _Om_l = 0.7
@@ -327,7 +334,7 @@ def _background(n: int) -> tuple[NDArray, NDArray]:
 
     Positions are uniform in the box, with the first ``n // 2`` particles in the first
     top-level cell (lower half in x) and the rest in the second. Velocities are uniform
-    in a cube of half-width 1 km/s.
+    in a cube of half-width ``_v_background``.
 
     Parameters
     ----------
@@ -347,7 +354,7 @@ def _background(n: int) -> tuple[NDArray, NDArray]:
             + np.array([0.5, 0, 0]) * box,
         )
     )
-    velocities = np.random.rand(n, 3) * 2 - 1
+    velocities = (np.random.rand(n, 3) * 2 - 1) * _v_background
     return positions, velocities
 
 
@@ -1099,11 +1106,10 @@ def _create_toysnap(
         scale_factor=_scale_factor,
     )
 
-    # Insert a uniform gas background plus two galaxy discs: 10 kpc radius, 1 kpc
-    # half-thickness, 100 km/s at the edge, 10 km/s vertical motions
+    # Insert a uniform gas background plus two galaxy discs
     bg_xyz, bg_vxyz = _background(_n_g_b)
-    g1_xyz, g1_vxyz = _disc(_n_g_1, _centre_1, _vcentre_1, 0.01, 0.001, 100, 10)
-    g2_xyz, g2_vxyz = _disc(_n_g_2, _centre_2, _vcentre_2, 0.01, 0.001, 100, 10)
+    g1_xyz, g1_vxyz = _disc(_n_g_1, _centre_1, _vcentre_1, **_gas_disc)
+    g2_xyz, g2_vxyz = _disc(_n_g_2, _centre_2, _vcentre_2, **_gas_disc)
     getattr(sd, _present_particle_types[0]).particle_ids = _id_offset[0] + np.arange(
         _n_g_all
     )
@@ -1117,20 +1123,17 @@ def _create_toysnap(
         np.ones(_n_g_all, dtype=float) * _m_g
     )
     getattr(sd, _present_particle_types[0]).internal_energy = (
-        # 1e4 K background, 1e3 K in galaxies
-        _with_background(0, 1.0, 0.1, 0.1)
-        * _T_g.to_comoving_value(u.K)
+        _with_background(0, _T_g_background, _T_g_galaxy, _T_g_galaxy)
         / _m_g.to_comoving_value(u.solMass)
         * (u.kb * u.K / u.solMass)
         * sd.a.comoving**-2
     )
     getattr(sd, _present_particle_types[0]).generate_smoothing_lengths()
 
-    # Insert a uniform DM background plus two galaxy halos: 100 kpc radius,
-    # 100 km/s velocity dispersion
+    # Insert a uniform DM background plus two galaxy halos
     bg_xyz, bg_vxyz = _background(_n_dm_b)
-    g1_xyz, g1_vxyz = _sphere(_n_dm_1, _centre_1, _vcentre_1, 0.1, 100)
-    g2_xyz, g2_vxyz = _sphere(_n_dm_2, _centre_2, _vcentre_2, 0.1, 100)
+    g1_xyz, g1_vxyz = _sphere(_n_dm_1, _centre_1, _vcentre_1, **_dm_halo)
+    g2_xyz, g2_vxyz = _sphere(_n_dm_2, _centre_2, _vcentre_2, **_dm_halo)
     getattr(sd, _present_particle_types[1]).particle_ids = _id_offset[1] + np.arange(
         _n_dm_all
     )
@@ -1144,10 +1147,9 @@ def _create_toysnap(
         np.ones(_n_dm_all, dtype=float) * _m_dm
     )
 
-    # Insert two galaxy stellar discs (no background): 5 kpc radius, 0.5 kpc
-    # half-thickness, 50 km/s at the edge, 10 km/s vertical motions
-    g1_xyz, g1_vxyz = _disc(_n_s_1, _centre_1, _vcentre_1, 0.005, 0.0005, 50, 10)
-    g2_xyz, g2_vxyz = _disc(_n_s_2, _centre_2, _vcentre_2, 0.005, 0.0005, 50, 10)
+    # Insert two galaxy stellar discs (no background)
+    g1_xyz, g1_vxyz = _disc(_n_s_1, _centre_1, _vcentre_1, **_star_disc)
+    g2_xyz, g2_vxyz = _disc(_n_s_2, _centre_2, _vcentre_2, **_star_disc)
     getattr(sd, _present_particle_types[4]).particle_ids = _id_offset[4] + np.arange(
         _n_s_all
     )
@@ -1166,10 +1168,12 @@ def _create_toysnap(
     getattr(sd, _present_particle_types[5]).particle_ids = _id_offset[5] + np.arange(
         _n_bh_all
     )
-    # offset 3 pc from the centre to avoid r==0 warnings
     getattr(sd, _present_particle_types[5]).coordinates = (
         _with_background(
-            5, 0, np.full((1, 3), _centre_1 - 3e-6), np.full((1, 3), _centre_2 - 3e-6)
+            5,
+            0,
+            np.full((1, 3), _centre_1 - _bh_offset),
+            np.full((1, 3), _centre_2 - _bh_offset),
         )
         * u.Mpc
         * sd.a.comoving
@@ -1292,8 +1296,7 @@ def _create_toysnap(
         )  # 1e10 Msun
         mhid = g.create_dataset("AtomicHydrogenMasses", data=mHI_g, dtype=float)
         mhid.attrs.update(_swift_unit_attrs(U_M=1))
-        # 1e4 K background, 1e3 K in galaxies
-        T_g = _with_background(0, 1.0, 0.1, 0.1) * _T_g.to_comoving_value(u.K)
+        T_g = _with_background(0, _T_g_background, _T_g_galaxy, _T_g_galaxy)
         td = g.create_dataset("Temperatures", data=T_g, dtype=float)
         td.attrs.update(_swift_unit_attrs(U_T=1))
 
