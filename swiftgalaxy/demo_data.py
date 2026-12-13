@@ -1104,7 +1104,9 @@ def _create_toysnap(
     bg_xyz, bg_vxyz = _background(_n_g_b)
     g1_xyz, g1_vxyz = _disc(_n_g_1, _centre_1, _vcentre_1, 0.01, 0.001, 100, 10)
     g2_xyz, g2_vxyz = _disc(_n_g_2, _centre_2, _vcentre_2, 0.01, 0.001, 100, 10)
-    getattr(sd, _present_particle_types[0]).particle_ids = np.arange(1, 1 + _n_g_all)
+    getattr(sd, _present_particle_types[0]).particle_ids = _id_offset[0] + np.arange(
+        _n_g_all
+    )
     getattr(sd, _present_particle_types[0]).coordinates = (
         _with_background(0, bg_xyz, g1_xyz, g2_xyz) * u.Mpc * sd.a.comoving
     )
@@ -1129,8 +1131,8 @@ def _create_toysnap(
     bg_xyz, bg_vxyz = _background(_n_dm_b)
     g1_xyz, g1_vxyz = _sphere(_n_dm_1, _centre_1, _vcentre_1, 0.1, 100)
     g2_xyz, g2_vxyz = _sphere(_n_dm_2, _centre_2, _vcentre_2, 0.1, 100)
-    getattr(sd, _present_particle_types[1]).particle_ids = np.arange(
-        1 + _n_g_all, 1 + _n_g_all + _n_dm_all
+    getattr(sd, _present_particle_types[1]).particle_ids = _id_offset[1] + np.arange(
+        _n_dm_all
     )
     getattr(sd, _present_particle_types[1]).coordinates = (
         _with_background(1, bg_xyz, g1_xyz, g2_xyz) * u.Mpc * sd.a.comoving
@@ -1146,8 +1148,8 @@ def _create_toysnap(
     # half-thickness, 50 km/s at the edge, 10 km/s vertical motions
     g1_xyz, g1_vxyz = _disc(_n_s_1, _centre_1, _vcentre_1, 0.005, 0.0005, 50, 10)
     g2_xyz, g2_vxyz = _disc(_n_s_2, _centre_2, _vcentre_2, 0.005, 0.0005, 50, 10)
-    getattr(sd, _present_particle_types[4]).particle_ids = np.arange(
-        1 + _n_g_all + _n_dm_all, 1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2
+    getattr(sd, _present_particle_types[4]).particle_ids = _id_offset[4] + np.arange(
+        _n_s_all
     )
     getattr(sd, _present_particle_types[4]).coordinates = (
         _with_background(4, 0, g1_xyz, g2_xyz) * u.Mpc * sd.a.comoving
@@ -1161,9 +1163,8 @@ def _create_toysnap(
     getattr(sd, _present_particle_types[4]).generate_smoothing_lengths()
 
     # Insert a black hole in two galaxies
-    getattr(sd, _present_particle_types[5]).particle_ids = np.arange(
-        1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2,
-        1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1 + _n_bh_2,
+    getattr(sd, _present_particle_types[5]).particle_ids = _id_offset[5] + np.arange(
+        _n_bh_all
     )
     # offset 3 pc from the centre to avoid r==0 warnings
     getattr(sd, _present_particle_types[5]).coordinates = (
