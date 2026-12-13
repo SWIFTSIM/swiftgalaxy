@@ -9,7 +9,7 @@ from typing import Optional, Callable, Union, List, Sequence
 from numpy.typing import NDArray
 from astropy.cosmology import LambdaCDM
 from astropy import units as U
-from swiftsimio.objects import cosmo_array, cosmo_quantity
+from swiftsimio.objects import cosmo_array, _AHelper
 import swiftsimio
 from swiftsimio import Writer, SWIFTMask
 from swiftgalaxy import SWIFTGalaxy
@@ -17,7 +17,8 @@ from swiftgalaxy.masks import MaskCollection, LazyMask
 from swiftgalaxy.halo_catalogues import _HaloCatalogue
 from swiftsimio.metadata.writer.unit_systems import cosmo_units
 
-_a = 1.0
+_scale_factor = 1.0
+_a = _AHelper(scale_factor=_scale_factor)
 _demo_data_dir = Path("demo_data")
 _toysnap_filename = _demo_data_dir / "toysnap.hdf5"
 _toyvr_filebase = _demo_data_dir / "toyvr"
@@ -26,7 +27,7 @@ _toysoap_membership_filebase = _demo_data_dir / "toysoap_membership"
 _toysoap_virtual_snapshot_filename = _demo_data_dir / "toysnap_virtual.hdf5"
 _toycaesar_filename = _demo_data_dir / "toycaesar.hdf5"
 _present_particle_types = {0: "gas", 1: "dark_matter", 4: "stars", 5: "black_holes"}
-_boxsize = cosmo_quantity(10.0, u.Mpc, comoving=True, scale_factor=_a, scale_exponent=1)
+_boxsize = 10.0 * u.Mpc * _a.comoving
 _n_g_all = 32**3
 _centre_1 = 2
 _centre_2 = 8
@@ -45,26 +46,20 @@ _n_s_all = _n_s_1 + _n_s_2
 _n_bh_1 = 1
 _n_bh_2 = 1
 _n_bh_all = _n_bh_1 + _n_bh_2
-_m_g = cosmo_quantity(1e3, u.solMass, comoving=True, scale_factor=_a, scale_exponent=0)
-_T_g = cosmo_quantity(1e4, u.K, comoving=True, scale_factor=_a, scale_exponent=0)
-_m_dm = cosmo_quantity(1e4, u.solMass, comoving=True, scale_factor=_a, scale_exponent=0)
-_m_s = cosmo_quantity(1e3, u.solMass, comoving=True, scale_factor=_a, scale_exponent=0)
-_m_bh = cosmo_quantity(1e6, u.solMass, comoving=True, scale_factor=_a, scale_exponent=0)
+_m_g = 1e3 * u.solMass * _a.comoving**0
+_T_g = 1e4 * u.K * _a.comoving**0
+_m_dm = 1e4 * u.solMass * _a.comoving**0
+_m_s = 1e3 * u.solMass * _a.comoving**0
+_m_bh = 1e6 * u.solMass * _a.comoving**0
 
 _Om_m = 0.3
 _Om_l = 0.7
 _Om_b = 0.05
 _h0 = 68.09999997 / 100
 _w0 = -1.0
-_rho_c = cosmo_quantity(
-    (3 * (_h0 * 100 * u.km / u.s / u.Mpc) ** 2 / 8 / np.pi / u.G).to_value(
-        u.solMass / u.kpc**3
-    ),
-    u.solMass / u.kpc**3,
-    comoving=True,
-    scale_factor=_a,
-    scale_exponent=-3,
-)
+_rho_c = (3 * (_h0 * 100 * u.km / u.s / u.Mpc) ** 2 / 8 / np.pi / u.G).to(
+    u.solMass / u.kpc**3
+) * _a.comoving**-3
 _age = u.unyt_quantity.from_astropy(
     LambdaCDM(
         H0=_h0 * 100 * U.km / U.s / U.Mpc, Om0=_Om_m, Ode0=_Om_l, Ob0=_Om_b
@@ -487,20 +482,16 @@ class ToyHF(_HaloCatalogue):
             The spatial mask.
         """
         if self.index == 0:
-            spatial_mask = cosmo_array(
-                [[_centre_1 - 0.1, _centre_1 + 0.1] for ax in range(3)],
-                u.Mpc,
-                comoving=True,
-                scale_factor=_a,
-                scale_exponent=1,
+            spatial_mask = (
+                [[_centre_1 - 0.1, _centre_1 + 0.1] for ax in range(3)]
+                * u.Mpc
+                * _a.comoving
             )
         else:  # self.index == 1
-            spatial_mask = cosmo_array(
-                [[_centre_2 - 0.1, _centre_2 + 0.1] for ax in range(3)],
-                u.Mpc,
-                comoving=True,
-                scale_factor=_a,
-                scale_exponent=1,
+            spatial_mask = (
+                [[_centre_2 - 0.1, _centre_2 + 0.1] for ax in range(3)]
+                * u.Mpc
+                * _a.comoving
             )
         swift_mask = swiftsimio.mask(self.snapfile)
         swift_mask.constrain_spatial(spatial_mask)
@@ -677,21 +668,9 @@ class ToyHF(_HaloCatalogue):
             The coordinate centre of the target galaxy.
         """
         if self.index == 0:
-            return cosmo_array(
-                [_centre_1, _centre_1, _centre_1],
-                u.Mpc,
-                comoving=True,
-                scale_factor=_a,
-                scale_exponent=1,
-            )
+            return [_centre_1, _centre_1, _centre_1] * u.Mpc * _a.comoving
         else:  # self.index == 1
-            return cosmo_array(
-                [_centre_2, _centre_2, _centre_2],
-                u.Mpc,
-                comoving=True,
-                scale_factor=_a,
-                scale_exponent=1,
-            )
+            return [_centre_2, _centre_2, _centre_2] * u.Mpc * _a.comoving
 
     @property
     def velocity_centre(self) -> cosmo_array:
@@ -704,21 +683,9 @@ class ToyHF(_HaloCatalogue):
             The velocity centre of the target galaxy.
         """
         if self.index == 0:
-            return cosmo_array(
-                [_vcentre_1, _vcentre_1, _vcentre_1],
-                u.km / u.s,
-                comoving=True,
-                scale_factor=_a,
-                scale_exponent=1,
-            )
+            return [_vcentre_1, _vcentre_1, _vcentre_1] * u.km / u.s * _a.comoving**0
         else:  # self.index == 1
-            return cosmo_array(
-                [_vcentre_2, _vcentre_2, _vcentre_2],
-                u.km / u.s,
-                comoving=True,
-                scale_factor=_a,
-                scale_exponent=1,
-            )
+            return [_vcentre_2, _vcentre_2, _vcentre_2] * u.km / u.s * _a.comoving**0
 
     @property
     def _region_centre(self) -> cosmo_array:
@@ -730,12 +697,10 @@ class ToyHF(_HaloCatalogue):
         :class:`~swiftsimio.objects.cosmo_array`
             The bounding box centre.
         """
-        return cosmo_array(
-            [[_centre_1, _centre_1, _centre_1], [_centre_2, _centre_2, _centre_2]],
-            u.Mpc,
-            comoving=True,
-            scale_factor=_a,
-            scale_exponent=1,
+        return (
+            [[_centre_1, _centre_1, _centre_1], [_centre_2, _centre_2, _centre_2]]
+            * u.Mpc
+            * _a.comoving
         )[(self.index,)]
 
     @property
@@ -748,13 +713,7 @@ class ToyHF(_HaloCatalogue):
         :class:`~swiftsimio.objects.cosmo_array`
             The half-length of the bounding box used to construct the spatial mask.
         """
-        return cosmo_array(
-            [0.5, 0.5],
-            u.Mpc,
-            comoving=True,
-            scale_factor=_a,
-            scale_exponent=1,
-        )[(self.index,)]
+        return ([0.5, 0.5] * u.Mpc * _a.comoving)[(self.index,)]
 
 
 @_ensure_demo_data_directory
@@ -800,7 +759,11 @@ def _create_toysnap(
     if Path(snapfile).is_file():
         return
 
-    sd = Writer(unit_system=cosmo_units, boxsize=np.ones(3) * _boxsize)
+    sd = Writer(
+        unit_system=cosmo_units,
+        boxsize=np.ones(3) * _boxsize,
+        scale_factor=_scale_factor,
+    )
 
     # Insert a uniform gas background plus two galaxy discs
     phi_1 = np.random.rand(_n_g_1, 1) * 2 * np.pi
@@ -808,7 +771,7 @@ def _create_toysnap(
     phi_2 = np.random.rand(_n_g_2, 1) * 2 * np.pi
     R_2 = np.random.rand(_n_g_2, 1)
     getattr(sd, _present_particle_types[0]).particle_ids = np.arange(1, 1 + _n_g_all)
-    getattr(sd, _present_particle_types[0]).coordinates = cosmo_array(
+    getattr(sd, _present_particle_types[0]).coordinates = (
         np.vstack(
             (
                 np.random.rand(_n_g_b // 2, 3) * np.array([5, 10, 10]),
@@ -833,13 +796,11 @@ def _create_toysnap(
                     )
                 ),
             )
-        ),
-        u.Mpc,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=1,
+        )
+        * u.Mpc
+        * sd.a.comoving
     )
-    getattr(sd, _present_particle_types[0]).velocities = cosmo_array(
+    getattr(sd, _present_particle_types[0]).velocities = (
         np.vstack(
             (
                 np.random.rand(_n_g_b // 2, 3) * 2 - 1,  # 1 km/s for background
@@ -865,16 +826,14 @@ def _create_toysnap(
                     )
                 ),
             )
-        ),
-        u.km / u.s,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=0,
+        )
+        * (u.km / u.s)
+        * sd.a.comoving**0
     )
     getattr(sd, _present_particle_types[0]).masses = (
         np.ones(_n_g_all, dtype=float) * _m_g
     )
-    getattr(sd, _present_particle_types[0]).internal_energy = cosmo_array(
+    getattr(sd, _present_particle_types[0]).internal_energy = (
         np.concatenate(
             (
                 np.ones(_n_g_b // 2, dtype=float),  # 1e4 K
@@ -884,11 +843,9 @@ def _create_toysnap(
             )
         )
         * _T_g.to_comoving_value(u.K)
-        / (_m_g).to_comoving_value(u.solMass),
-        u.kb * u.K / u.solMass,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=-2,
+        / _m_g.to_comoving_value(u.solMass)
+        * (u.kb * u.K / u.solMass)
+        * sd.a.comoving**-2
     )
     getattr(sd, _present_particle_types[0]).generate_smoothing_lengths()
 
@@ -902,7 +859,7 @@ def _create_toysnap(
     getattr(sd, _present_particle_types[1]).particle_ids = np.arange(
         1 + _n_g_all, 1 + _n_g_all + _n_dm_all
     )
-    getattr(sd, _present_particle_types[1]).coordinates = cosmo_array(
+    getattr(sd, _present_particle_types[1]).coordinates = (
         np.vstack(
             (
                 np.random.rand(_n_dm_b // 2, 3) * np.array([5, 10, 10]),
@@ -925,13 +882,11 @@ def _create_toysnap(
                     )
                 ),
             )
-        ),
-        u.Mpc,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=1,
+        )
+        * u.Mpc
+        * sd.a.comoving
     )
-    getattr(sd, _present_particle_types[1]).velocities = cosmo_array(
+    getattr(sd, _present_particle_types[1]).velocities = (
         np.vstack(
             (
                 # 1 km/s background, 100 km/s halo
@@ -940,11 +895,9 @@ def _create_toysnap(
                 np.random.rand(_n_dm_b // 2, 3) * 2 - 1,
                 _vcentre_2 + (np.random.rand(_n_dm_2, 3) * 2 - 1) * 100,
             )
-        ),
-        u.km / u.s,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=0,
+        )
+        * (u.km / u.s)
+        * sd.a.comoving**0
     )
     getattr(sd, _present_particle_types[1]).masses = (
         np.ones(_n_dm_all, dtype=float) * _m_dm
@@ -958,7 +911,7 @@ def _create_toysnap(
     getattr(sd, _present_particle_types[4]).particle_ids = np.arange(
         1 + _n_g_all + _n_dm_all, 1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2
     )
-    getattr(sd, _present_particle_types[4]).coordinates = cosmo_array(
+    getattr(sd, _present_particle_types[4]).coordinates = (
         np.vstack(
             (
                 np.hstack(
@@ -980,13 +933,11 @@ def _create_toysnap(
                     )
                 ),
             )
-        ),
-        u.Mpc,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=1,
+        )
+        * u.Mpc
+        * sd.a.comoving
     )
-    getattr(sd, _present_particle_types[4]).velocities = cosmo_array(
+    getattr(sd, _present_particle_types[4]).velocities = (
         np.vstack(
             (
                 np.hstack(
@@ -1010,11 +961,9 @@ def _create_toysnap(
                     )
                 ),
             )
-        ),
-        u.km / u.s,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=0,
+        )
+        * (u.km / u.s)
+        * sd.a.comoving**0
     )
     getattr(sd, _present_particle_types[4]).masses = (
         np.ones(_n_s_1 + _n_s_2, dtype=float) * _m_s
@@ -1026,7 +975,7 @@ def _create_toysnap(
         1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2,
         1 + _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1 + _n_bh_2,
     )
-    getattr(sd, _present_particle_types[5]).coordinates = cosmo_array(
+    getattr(sd, _present_particle_types[5]).coordinates = (
         np.concatenate(
             (
                 _centre_1
@@ -1036,23 +985,19 @@ def _create_toysnap(
                 - 0.000003
                 * np.ones((_n_bh_2, 3), dtype=float),  # 3 pc to avoid r==0 warnings
             )
-        ),
-        u.Mpc,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=1,
+        )
+        * u.Mpc
+        * sd.a.comoving
     )
-    getattr(sd, _present_particle_types[5]).velocities = cosmo_array(
+    getattr(sd, _present_particle_types[5]).velocities = (
         np.concatenate(
             (
                 _vcentre_1 + np.zeros((_n_bh_1, 3), dtype=float),
                 _vcentre_2 + np.zeros((_n_bh_2, 3), dtype=float),
             )
-        ),
-        u.km / u.s,
-        comoving=True,
-        scale_factor=_a,
-        scale_exponent=0,
+        )
+        * (u.km / u.s)
+        * sd.a.comoving**0
     )
     getattr(sd, _present_particle_types[5]).masses = (
         np.ones(_n_bh_1 + _n_bh_2, dtype=float) * _m_bh
