@@ -2968,6 +2968,12 @@ def _create_toysoap(
                             )
                         )
                     )
+                    # SOAP's make_virtual_snapshot otherwise loudly fills these in
+                    for ds in (ds_fof, ds_grnr, ds_rank):
+                        ds.attrs["Value stored as physical"] = np.array([1])
+                        ds.attrs["Property can be converted to comoving"] = np.array(
+                            [0]
+                        )
     if create_virtual_snapshot:
         if not Path(virtual_snapshot_filename).is_file():
             from SOAP.compression.make_virtual_snapshot import make_virtual_snapshot
