@@ -111,6 +111,14 @@ _age = u.unyt_quantity.from_astropy(
         H0=_h0 * 100 * U.km / U.s / U.Mpc, Om0=_Om_m, Ode0=_Om_l, Ob0=_Om_b
     ).lookback_time(np.inf)
 )
+# internal (SWIFT) base units in CGS
+_unit_cgs = {
+    "U_M": (1 * cosmo_units["mass"]).to_value(u.g),
+    "U_L": (1 * cosmo_units["length"]).to_value(u.cm),
+    "U_t": (1 * cosmo_units["time"]).to_value(u.s),
+    "U_T": (1 * cosmo_units["temperature"]).to_value(u.K),
+    "U_I": (1 * cosmo_units["current_mks"]).to_value(u.A),
+}
 
 
 def _swift_unit_attrs(
@@ -128,7 +136,8 @@ def _swift_unit_attrs(
     Create the unit metadata attributes of a SWIFT-style hdf5 dataset.
 
     The conversion factors to CGS are computed from the internal unit system
-    (:obj:`~swiftsimio.metadata.writer.unit_systems.cosmo_units`) and the exponents
+    (``_unit_cgs``, taken from
+    :obj:`~swiftsimio.metadata.writer.unit_systems.cosmo_units`) and the exponents
     given. The physical conversion factor also includes the scale factor raised to
     ``a_exp``. Use as ``dataset.attrs.update(_swift_unit_attrs(...))``.
 
@@ -164,11 +173,11 @@ def _swift_unit_attrs(
         The attribute names and values.
     """
     cgs_factor = (
-        (1 * cosmo_units["mass"]).to_value(u.g) ** U_M
-        * (1 * cosmo_units["length"]).to_value(u.cm) ** U_L
-        * (1 * cosmo_units["time"]).to_value(u.s) ** U_t
-        * (1 * cosmo_units["temperature"]).to_value(u.K) ** U_T
-        * (1 * cosmo_units["current_mks"]).to_value(u.A) ** U_I
+        _unit_cgs["U_M"] ** U_M
+        * _unit_cgs["U_L"] ** U_L
+        * _unit_cgs["U_t"] ** U_t
+        * _unit_cgs["U_T"] ** U_T
+        * _unit_cgs["U_I"] ** U_I
     )
     attrs: dict[str, Union[NDArray, str]] = {
         "Conversion factor to CGS (not including cosmological corrections)": np.array(
@@ -1502,26 +1511,44 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             f["Structuretype"].attrs["Dimension_Time"] = 0.0
             f["Structuretype"].attrs["Dimension_Velocity"] = 0.0
             f.create_dataset("Total_num_of_groups", data=np.array([2], dtype=int))
+            # same internal units as the snapshot
+            length_to_kpc = (1 * cosmo_units["length"]).to_value(u.kpc)
+            mass_to_msun = (1 * cosmo_units["mass"]).to_value(u.solMass)
+            velocity_to_kms = (
+                1 * cosmo_units["length"] / cosmo_units["time"]
+            ).to_value(u.km / u.s)
+            # VELOCIraptor's own conventions, not derived from the internal units
+            metallicity_to_solar = 83.33
+            sfr_to_msun_per_yr = 97.78
+            stellar_age_to_yr = 977813413600.0
             f.create_group("UnitInfo")
             # have not checked UnitInfo in detail
             f["UnitInfo"].attrs["Comoving_or_Physical"] = b"0"
             f["UnitInfo"].attrs["Cosmological_Sim"] = b"1"
-            f["UnitInfo"].attrs["Length_unit_to_kpc"] = b"1000.000000"
-            f["UnitInfo"].attrs["Mass_unit_to_solarmass"] = b"10000000000.000000"
-            f["UnitInfo"].attrs["Metallicity_unit_to_solar"] = b"83.330000"
-            f["UnitInfo"].attrs["SFR_unit_to_solarmassperyear"] = b"97.780000"
-            f["UnitInfo"].attrs["Stellar_age_unit_to_yr"] = b"977813413600.000000"
-            f["UnitInfo"].attrs["Velocity_unit_to_kms"] = b"1.000000"
+            f["UnitInfo"].attrs["Length_unit_to_kpc"] = f"{length_to_kpc:f}".encode()
+            f["UnitInfo"].attrs["Mass_unit_to_solarmass"] = f"{mass_to_msun:f}".encode()
+            f["UnitInfo"].attrs["Metallicity_unit_to_solar"] = (
+                f"{metallicity_to_solar:f}".encode()
+            )
+            f["UnitInfo"].attrs["SFR_unit_to_solarmassperyear"] = (
+                f"{sfr_to_msun_per_yr:f}".encode()
+            )
+            f["UnitInfo"].attrs["Stellar_age_unit_to_yr"] = (
+                f"{stellar_age_to_yr:f}".encode()
+            )
+            f["UnitInfo"].attrs["Velocity_unit_to_kms"] = (
+                f"{velocity_to_kms:f}".encode()
+            )
             f.attrs["Comoving_or_Physical"] = 0
             f.attrs["Cosmological_Sim"] = 1
-            f.attrs["Length_unit_to_kpc"] = 1000.000000
-            f.attrs["Mass_unit_to_solarmass"] = 10000000000.000000
-            f.attrs["Metallicity_unit_to_solar"] = 83.330000
+            f.attrs["Length_unit_to_kpc"] = length_to_kpc
+            f.attrs["Mass_unit_to_solarmass"] = mass_to_msun
+            f.attrs["Metallicity_unit_to_solar"] = metallicity_to_solar
             f.attrs["Period"] = _boxsize.to_comoving_value(u.Mpc)
-            f.attrs["SFR_unit_to_solarmassperyear"] = 97.780000
-            f.attrs["Stellar_age_unit_to_yr"] = 977813413600.000000
+            f.attrs["SFR_unit_to_solarmassperyear"] = sfr_to_msun_per_yr
+            f.attrs["Stellar_age_unit_to_yr"] = stellar_age_to_yr
             f.attrs["Time"] = 1.0
-            f.attrs["Velocity_to_kms"] = 1.000000
+            f.attrs["Velocity_to_kms"] = velocity_to_kms
             f.create_dataset("hostHaloID", data=np.array([-1, -1], dtype=int))
             f["hostHaloID"].attrs["Dimension_Length"] = 0.0
             f["hostHaloID"].attrs["Dimension_Mass"] = 0.0
@@ -2406,11 +2433,16 @@ def _create_toysoap(
             f["PhysicalConstants/CGS"].attrs["year"] = np.array([31556925.1])
             f.create_group("SWIFT")
             f.create_group("Units")
-            f["Units"].attrs["Unit current in cgs (U_I)"] = np.array([1.0])
-            f["Units"].attrs["Unit length in cgs (U_L)"] = np.array([3.08567758e24])
-            f["Units"].attrs["Unit mass in cgs (U_M)"] = np.array([1.98841586e43])
-            f["Units"].attrs["Unit temperature in cgs (U_T)"] = np.array([1.0])
-            f["Units"].attrs["Unit time in cgs (U_t)"] = np.array([3.08567758e19])
+            for name, symbol in (
+                ("current", "U_I"),
+                ("length", "U_L"),
+                ("mass", "U_M"),
+                ("temperature", "U_T"),
+                ("time", "U_t"),
+            ):
+                f["Units"].attrs[f"Unit {name} in cgs ({symbol})"] = np.array(
+                    [_unit_cgs[symbol]]
+                )
             # SOAP property groups (intermediate groups are created implicitly);
             apertures = (1000, 100, 10, 3000, 300, 30, 500, 50)
             sphere_groups = [
