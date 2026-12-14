@@ -1451,7 +1451,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
     if not Path(f"{filebase}.properties").is_file():
         with h5py.File(f"{filebase}.properties", "w") as f:
             f.create_group("SimulationInfo")
-            f["SimulationInfo"].attrs["ScaleFactor"] = 1.0
+            f["SimulationInfo"].attrs["ScaleFactor"] = _scale_factor
             f["SimulationInfo"].attrs["Cosmological_Sim"] = 1
             for coord in "XYZ":
                 f.create_dataset(
@@ -1604,7 +1604,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             f.attrs["Period"] = _boxsize.to_comoving_value(u.Mpc)
             f.attrs["SFR_unit_to_solarmassperyear"] = sfr_to_msun_per_yr
             f.attrs["Stellar_age_unit_to_yr"] = stellar_age_to_yr
-            f.attrs["Time"] = 1.0
+            f.attrs["Time"] = _scale_factor  # VELOCIraptor stores a as "Time"
             f.attrs["Velocity_to_kms"] = velocity_to_kms
             f.create_dataset("hostHaloID", data=np.array([-1, -1], dtype=int))
             f["hostHaloID"].attrs["Dimension_Length"] = 0.0
@@ -2200,8 +2200,8 @@ def _create_toycaesar(
         f["/simulation_attributes"].attrs["omega_baryon"] = _Om_b
         f["/simulation_attributes"].attrs["omega_lambda"] = _Om_l
         f["/simulation_attributes"].attrs["omega_matter"] = _Om_m
-        f["/simulation_attributes"].attrs["redshift"] = 0.0
-        f["/simulation_attributes"].attrs["scale_factor"] = 1.0
+        f["/simulation_attributes"].attrs["redshift"] = _redshift
+        f["/simulation_attributes"].attrs["scale_factor"] = _scale_factor
         f["/simulation_attributes"].attrs["search_radius"] = [300.0, 1000.0, 3000.0]
         f["/simulation_attributes"].attrs["time"] = _age.to_value(u.s)
         f["/simulation_attributes"].attrs["unbind_galaxies"] = False
@@ -2306,9 +2306,9 @@ def _create_toysoap(
             f["Header"].attrs["NumSubhalos_ThisFile"] = np.array([2])
             f["Header"].attrs["NumSubhalos_Total"] = np.array([2])
             f["Header"].attrs["OutputType"] = "SOAP"
-            f["Header"].attrs["Redshift"] = np.array([0.0])
+            f["Header"].attrs["Redshift"] = np.array([_redshift])
             f["Header"].attrs["RunName"] = "swiftgalaxy-test"
-            f["Header"].attrs["Scale-factor"] = np.array([1.0])
+            f["Header"].attrs["Scale-factor"] = np.array([_scale_factor])
             f["Header"].attrs["SnapshotDate"] = "00:00:00 1900-01-01 GMT"
             f["Header"].attrs["SubhaloTypes"] = [
                 "BoundSubhalo",
