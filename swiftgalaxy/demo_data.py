@@ -123,6 +123,37 @@ _unit_cgs = {
     "U_T": (1 * cosmo_units["temperature"]).to_value(u.K),
     "U_I": (1 * cosmo_units["current_mks"]).to_value(u.A),
 }
+_swift_field_metadata = {
+    "Coordinates": ("Co-moving position of the particles", "a U_L  [ cm ]"),
+    "Velocities": (
+        "Peculiar velocities of the particles. This is a * dx/dt where x is the "
+        "co-moving position of the particles.",
+        "U_L U_t^-1  [ cm s^-1 ]",
+    ),
+    "Masses": ("Masses of the particles", "U_M  [ g ]"),
+    "ParticleIDs": ("Unique ID of the particles", "[ - ] "),
+    "SmoothingLengths": (
+        "Co-moving smoothing lengths (FWHM of the kernel) of the particles",
+        "a U_L  [ cm ]",
+    ),
+    "InternalEnergies": (
+        "Co-moving thermal energies per unit mass of the particles",
+        "a^-2 U_L^2 U_t^-2  [ cm^2 s^-2 ]",
+    ),
+    "FOFGroupIDs": (
+        "Friends-Of-Friends ID of the group the particles belong to",
+        "[ - ] ",
+    ),
+    "AtomicHydrogenMasses": (
+        "Atomic hydrogen masses contained in the particles",
+        "U_M  [ g ]",
+    ),
+    "Temperatures": ("Temperatures of the gas particles", "U_T  [ K ]"),
+    "HydrogenIonizationFractions": (
+        "Fractions of neutral and ionized hydrogen: [nHI/nH, nHII/nH]",
+        "[ - ] ",
+    ),
+}
 
 
 def _swift_unit_attrs(
@@ -1402,14 +1433,25 @@ def _create_toysnap(
                     dtype=int,
                 )
                 f[f"PartType{ptype}/FOFGroupIDs"].attrs.update(_swift_unit_attrs())
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["Description"] = (
-                    b"Friends-Of-Friends ID of the group the particles belong to"
-                )
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs[
-                    "Expression for physical CGS units"
-                ] = b"[ - ] "
-                f[f"PartType{ptype}/FOFGroupIDs"].attrs["Lossy compression filter"] = (
-                    b"None"
+
+        aliases = {
+            alt_coord_name: "Coordinates",
+            alt_vel_name: "Velocities",
+            alt_id_name: "ParticleIDs",
+        }
+        for ptype in _present_particle_types:
+            for name, ds in f[f"PartType{ptype}"].items():
+                field = aliases.get(name, name)
+                if field not in _swift_field_metadata:
+                    continue
+                description, expression = _swift_field_metadata[field]
+                ds.attrs["Description"] = np.bytes_(description)
+                ds.attrs["Expression for physical CGS units"] = np.bytes_(expression)
+                ds.attrs.update(
+                    _swift_storage_attrs(
+                        stored_as_physical=field == "ParticleIDs",
+                        convertible_to_comoving=field != "ParticleIDs",
+                    )
                 )
 
     return
