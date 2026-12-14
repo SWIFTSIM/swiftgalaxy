@@ -72,6 +72,17 @@ _m_bh = 1e6 * u.solMass * _a.comoving**0
 _gas_disc: dict[str, float] = dict(radius=0.01, height=0.001, v_rot=100, v_z=10)
 _star_disc: dict[str, float] = dict(radius=0.005, height=0.0005, v_rot=50, v_z=10)
 _dm_halo: dict[str, float] = dict(radius=0.1, sigma_v=100)
+# halo catalogue spherical overdensity masses and radii of the two galaxies
+_halo_mass = (1e12, 1.1e12)  # Msun
+_halo_radius = (0.3, 0.35)  # comoving Mpc
+# total mass of the particles in each galaxy (FOF group), Msun
+_fof_mass = tuple(
+    (n_g * _m_g + n_dm * _m_dm + n_s * _m_s + n_bh * _m_bh).to_comoving_value(u.solMass)
+    for n_g, n_dm, n_s, n_bh in (
+        (_n_g_1, _n_dm_1, _n_s_1, _n_bh_1),
+        (_n_g_2, _n_dm_2, _n_s_2, _n_bh_2),
+    )
+)
 _v_background = 1.0  # km/s, velocity range of background particles
 _bh_offset = 3e-6  # Mpc, black holes offset from centre to avoid r==0 warnings
 # ToyHF: half-width of the spatial mask, and aperture used to define regions
@@ -1456,11 +1467,6 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             f["ID_minpot"].attrs["Dimension_Mass"] = 0.0
             f["ID_minpot"].attrs["Dimension_Time"] = 0.0
             f["ID_minpot"].attrs["Dimension_Velocity"] = 0.0
-            f.create_dataset("Mvir", data=np.array([100.0, 110.0], dtype=float))
-            f.create_dataset("Mass_200crit", data=np.array([100.0, 110.0], dtype=float))
-            f.create_dataset("Mass_200mean", data=np.array([100.0, 110.0], dtype=float))
-            f.create_dataset("Mass_BN98", data=np.array([100.0, 110.0], dtype=float))
-            f.create_dataset("Mass_FOF", data=np.array([100.0, 110.0], dtype=float))
             for field in (
                 "Mvir",
                 "Mass_200crit",
@@ -1468,17 +1474,22 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
                 "Mass_BN98",
                 "Mass_FOF",
             ):
+                mass = _fof_mass if field == "Mass_FOF" else _halo_mass
+                f.create_dataset(field, data=np.array(mass) / 1e10)  # 1e10 Msun
                 f[field].attrs["Dimension_Length"] = 0.0
                 f[field].attrs["Dimension_Mass"] = 1.0
                 f[field].attrs["Dimension_Time"] = 0.0
                 f[field].attrs["Dimension_Velocity"] = 0.0
-            f.create_dataset("R_200crit", data=np.array([0.3, 0.35], dtype=float))
-            f.create_dataset("R_200mean", data=np.array([0.3, 0.35], dtype=float))
-            f.create_dataset("R_BN98", data=np.array([0.3, 0.35], dtype=float))
-            f.create_dataset("R_size", data=np.array([0.3, 0.35], dtype=float))
-            f.create_dataset("Rmax", data=np.array([0.3, 0.35], dtype=float))
-            f.create_dataset("Rvir", data=np.array([0.3, 0.35], dtype=float))
             for field in ("R_200crit", "R_200mean", "R_BN98", "R_size", "Rmax", "Rvir"):
+                # R_size is the extent of the halo, the others overdensity radii
+                f.create_dataset(
+                    field,
+                    data=(
+                        np.full(2, _dm_halo["radius"])
+                        if field == "R_size"
+                        else np.array(_halo_radius)
+                    ),
+                )
                 f[field].attrs["Dimension_Length"] = 1.0
                 f[field].attrs["Dimension_Mass"] = 0.0
                 f[field].attrs["Dimension_Time"] = 0.0
@@ -1792,7 +1803,8 @@ def _create_toycaesar(
         )
         f["/galaxy_data/dicts/masses.total"].attrs["unit"] = "Msun"
         f["/galaxy_data/dicts"].create_dataset(
-            "radii.total_rmax", data=np.array([100, 100], dtype=float)
+            "radii.total_rmax",
+            data=np.full(2, _dm_halo["radius"] * 1000),  # kpc
         )
         f["/galaxy_data/dicts/radii.total_rmax"].attrs["unit"] = "kpccm"
         if include_glist:
@@ -1941,31 +1953,16 @@ def _create_toycaesar(
         f["/halo_data"].create_group("dicts")
         f["/halo_data/dicts"].create_dataset(
             "masses.total",
-            data=np.array(
-                [
-                    (
-                        _n_g_1 * _m_g
-                        + _n_dm_1 * _m_dm
-                        + _n_s_1 * _m_s
-                        + _n_bh_1 * _m_bh
-                    ).to_comoving_value(u.solMass),
-                    (
-                        _n_g_2 * _m_g
-                        + _n_dm_2 * _m_dm
-                        + _n_s_2 * _m_s
-                        + _n_bh_2 * _m_bh
-                    ).to_comoving_value(u.solMass),
-                ],
-                dtype=float,
-            ),
+            data=np.array(_fof_mass),
         )
         f["/halo_data/dicts"].create_dataset(
-            "radii.total_rmax", data=np.array([100, 100], dtype=float)
+            "radii.total_rmax",
+            data=np.full(2, _dm_halo["radius"] * 1000),  # kpc
         )
         f["/halo_data/dicts/radii.total_rmax"].attrs["unit"] = "kpccm"
 
         f["/halo_data/dicts"].create_dataset(
-            "virial_quantities.m200c", data=np.array([1.0e12, 2.0e12], dtype=float)
+            "virial_quantities.m200c", data=np.array(_halo_mass)
         )
         f["/halo_data/dicts/virial_quantities.m200c"].attrs["unit"] = "Msun"
         if include_dmlist:
@@ -2509,7 +2506,7 @@ def _create_toysoap(
                     )
                 )
             er = f["BoundSubhalo"].create_dataset(
-                "EncloseRadius", data=np.array([0.1, 0.1]), dtype=float
+                "EncloseRadius", data=np.full(2, _dm_halo["radius"]), dtype=float
             )
             er.attrs.update(
                 _swift_unit_attrs(
@@ -2574,22 +2571,7 @@ def _create_toysoap(
             )
             fof_m = f["InputHalos/FOF"].create_dataset(
                 "Masses",
-                data=np.array(
-                    [
-                        (
-                            _n_g_1 * _m_g
-                            + _n_dm_1 * _m_dm
-                            + _n_s_1 * _m_s
-                            + _n_bh_1 * _m_bh
-                        ).to_comoving_value(u.solMass),
-                        (
-                            _n_g_2 * _m_g
-                            + _n_dm_2 * _m_dm
-                            + _n_s_2 * _m_s
-                            + _n_bh_2 * _m_bh
-                        ).to_comoving_value(u.solMass),
-                    ]
-                ),
+                data=np.array(_fof_mass),
                 dtype=float,
             )
             fof_m.attrs.update(
@@ -2732,7 +2714,7 @@ def _create_toysoap(
             )
             r200 = f["SO/200_crit"].create_dataset(
                 "SORadius",
-                data=np.array([0.2, 0.2]),
+                data=np.array(_halo_radius),
                 dtype=float,
             )
             r200.attrs.update(
