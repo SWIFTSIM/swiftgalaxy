@@ -2039,6 +2039,7 @@ def _create_toycaesar(
             "masses.total",
             data=np.array(_fof_mass),
         )
+        f["/halo_data/dicts/masses.total"].attrs["unit"] = "Msun"
         f["/halo_data/dicts"].create_dataset(
             "radii.total_rmax",
             data=np.full(2, _dm_halo["radius"] * 1000),  # kpc
@@ -2174,9 +2175,7 @@ def _create_toycaesar(
         f["/simulation_attributes"].attrs["XH"] = 0.76
         f["/simulation_attributes"].attrs["baryons_present"] = True
         f["/simulation_attributes"].attrs["basename"] = "toysnap.hdf5"
-        f["/simulation_attributes"].attrs["_boxsize"] = _boxsize.to_comoving_value(
-            u.kpc
-        )
+        f["/simulation_attributes"].attrs["boxsize"] = _boxsize.to_comoving_value(u.kpc)
         f["/simulation_attributes"].attrs["boxsize_units"] = "kpccm"
         f["/simulation_attributes"].attrs["cosmological_simulation"] = True
         f["/simulation_attributes"].attrs["critical_density"] = _rho_c.to_value(
@@ -2211,7 +2210,7 @@ def _create_toycaesar(
         f["/simulation_attributes/units"].attrs["Densities"] = "Msun/kpc**3"
         f["/simulation_attributes/units"].attrs["G"] = "kpc**3/(Msun*s**2)"
         f["/simulation_attributes/units"].attrs["H_z"] = "1/s"
-        f["/simulation_attributes/units"].attrs["_boxsize"] = "kpccm"
+        f["/simulation_attributes/units"].attrs["boxsize"] = "kpccm"
         f["/simulation_attributes/units"].attrs["critical_density"] = "Msun/kpc**3"
         f["/simulation_attributes/units"].attrs["mean_interparticle_separation"] = (
             "kpccm"
@@ -2302,7 +2301,7 @@ def _create_toysoap(
             f["Header"].attrs["NumPartTypes"] = np.array([6])
             f["Header"].attrs["NumPart_ThisFile"] = np.array([0, 0, 0, 0, 0, 0])
             f["Header"].attrs["NumPart_Total"] = np.array([0, 0, 0, 0, 0, 0])
-            f["Header"].attrs["NumPart_Total_Highword"] = np.array([0, 0, 0, 0, 0, 0])
+            f["Header"].attrs["NumPart_Total_HighWord"] = np.array([0, 0, 0, 0, 0, 0])
             f["Header"].attrs["NumSubhalos_ThisFile"] = np.array([2])
             f["Header"].attrs["NumSubhalos_Total"] = np.array([2])
             f["Header"].attrs["OutputType"] = "SOAP"
