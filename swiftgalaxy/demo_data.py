@@ -28,6 +28,10 @@ _toysoap_virtual_snapshot_filename = _demo_data_dir / "toysnap_virtual.hdf5"
 _toycaesar_filename = _demo_data_dir / "toycaesar.hdf5"
 _present_particle_types = {0: "gas", 1: "dark_matter", 4: "stars", 5: "black_holes"}
 _boxsize = 10.0 * u.Mpc * _a.comoving
+# top-level cells: the box is split in two along the x-axis
+_cell_dimension = np.array([2, 1, 1])
+_cell_size = _boxsize.to_comoving_value(u.Mpc) / _cell_dimension  # comoving Mpc
+_cell_min = np.array([[0, 0, 0], [1, 0, 0]]) * _cell_size  # comoving Mpc
 _n_g_all = 32**3
 _centre_1 = 2
 _centre_2 = 8
@@ -70,6 +74,9 @@ _star_disc: dict[str, float] = dict(radius=0.005, height=0.0005, v_rot=50, v_z=1
 _dm_halo: dict[str, float] = dict(radius=0.1, sigma_v=100)
 _v_background = 1.0  # km/s, velocity range of background particles
 _bh_offset = 3e-6  # Mpc, black holes offset from centre to avoid r==0 warnings
+# ToyHF: half-width of the spatial mask, and aperture used to define regions
+_toyhf_mask_half_width = 0.1  # comoving Mpc
+_toyhf_aperture = 0.5  # comoving Mpc
 _T_g_background = 1e4  # K
 _T_g_galaxy = 1e3  # K
 
@@ -309,7 +316,7 @@ def _cell_counts(coordinates: cosmo_array) -> NDArray:
     """
     Count the particles (or objects) in each of the two top-level cells.
 
-    The box is divided into two cells, split along the x-axis at half the box size.
+    The box is divided into two cells along the x-axis (see ``_cell_min``).
     Particles are stored ordered by cell (see
     :func:`~swiftgalaxy.demo_data._with_background`), so these counts also give
     the cell offsets.
@@ -324,7 +331,7 @@ def _cell_counts(coordinates: cosmo_array) -> NDArray:
     :class:`~numpy.ndarray`
         The number of particles in the first and second cell.
     """
-    n_first = np.sum(coordinates[:, 0] <= _boxsize / 2)
+    n_first = np.sum(coordinates[:, 0].to_comoving_value(u.Mpc) <= _cell_min[1, 0])
     return np.array([n_first, len(coordinates) - n_first], dtype=int)
 
 
@@ -346,12 +353,10 @@ def _background(n: int) -> tuple[NDArray, NDArray]:
     :obj:`tuple`
         Positions (comoving Mpc) and velocities (km/s), each with shape ``(n, 3)``.
     """
-    box = _boxsize.to_comoving_value(u.Mpc)
     positions = np.vstack(
         (
-            np.random.rand(n // 2, 3) * np.array([0.5, 1, 1]) * box,
-            np.random.rand(n - n // 2, 3) * np.array([0.5, 1, 1]) * box
-            + np.array([0.5, 0, 0]) * box,
+            np.random.rand(n // 2, 3) * _cell_size + _cell_min[0],
+            np.random.rand(n - n // 2, 3) * _cell_size + _cell_min[1],
         )
     )
     velocities = (np.random.rand(n, 3) * 2 - 1) * _v_background
@@ -878,13 +883,25 @@ class ToyHF(_HaloCatalogue):
         """
         if self.index == 0:
             spatial_mask = (
-                [[_centre_1 - 0.1, _centre_1 + 0.1] for ax in range(3)]
+                [
+                    [
+                        _centre_1 - _toyhf_mask_half_width,
+                        _centre_1 + _toyhf_mask_half_width,
+                    ]
+                ]
+                * 3
                 * u.Mpc
                 * _a.comoving
             )
         else:  # self.index == 1
             spatial_mask = (
-                [[_centre_2 - 0.1, _centre_2 + 0.1] for ax in range(3)]
+                [
+                    [
+                        _centre_2 - _toyhf_mask_half_width,
+                        _centre_2 + _toyhf_mask_half_width,
+                    ]
+                ]
+                * 3
                 * u.Mpc
                 * _a.comoving
             )
@@ -1054,7 +1071,7 @@ class ToyHF(_HaloCatalogue):
         :class:`~swiftsimio.objects.cosmo_array`
             The half-length of the bounding box used to construct the spatial mask.
         """
-        return ([0.5, 0.5] * u.Mpc * _a.comoving)[(self.index,)]
+        return ([_toyhf_aperture] * 2 * u.Mpc * _a.comoving)[(self.index,)]
 
 
 @_ensure_demo_data_directory
@@ -1233,9 +1250,7 @@ def _create_toysnap(
         f["Cosmology"].attrs["w_0"] = np.array([-1.0])
         f["Cosmology"].attrs["w_a"] = np.array([0.0])
         g = f.create_group("Cells")
-        g.create_dataset(
-            "Centres", data=np.array([[2.5, 5, 5], [7.5, 5, 5]], dtype=float)
-        )
+        g.create_dataset("Centres", data=_cell_min + _cell_size / 2)
         cg = g.create_group("Counts")
         fg = g.create_group("Files")
         bbming = g.create_group("MinPositions")
@@ -1246,19 +1261,14 @@ def _create_toysnap(
             cg.create_dataset(f"PartType{ptype}", data=counts)
             og.create_dataset(f"PartType{ptype}", data=np.array([0, counts[0]]))
             fg.create_dataset(f"PartType{ptype}", data=np.array([0, 0], dtype=int))
-            bbming.create_dataset(
-                f"PartType{ptype}", data=np.array([[0, 0, 0], [5, 0, 0]], dtype=int)
-            )
+            bbming.create_dataset(f"PartType{ptype}", data=_cell_min.astype(int))
             bbmaxg.create_dataset(
-                f"PartType{ptype}",
-                data=np.array([[5, 10, 10], [10, 10, 10]], dtype=int),
+                f"PartType{ptype}", data=(_cell_min + _cell_size).astype(int)
             )
         mdg = g.create_group("Meta-data")
-        mdg.attrs["dimension"] = np.array([[2, 1, 1]], dtype=int)
-        mdg.attrs["nr_cells"] = np.array([2], dtype=int)
-        mdg.attrs["size"] = (
-            np.array([0.5, 1.0, 1.0]) * _boxsize.to_comoving_value(u.Mpc)
-        ).astype(int)
+        mdg.attrs["dimension"] = _cell_dimension[np.newaxis]
+        mdg.attrs["nr_cells"] = np.array([np.prod(_cell_dimension)])
+        mdg.attrs["size"] = _cell_size.astype(int)
         hsg = f.create_group("HydroScheme")
         hsg.attrs["Adiabatic index"] = 5.0 / 3.0
         hsg.attrs["Kernel function"] = np.bytes_("Quartic spline (M5)")
@@ -2545,9 +2555,7 @@ def _create_toysoap(
                     soap=True,
                 )
             )
-            f["Cells"].create_dataset(
-                "Centres", data=np.array([[2.5, 5, 5], [7.5, 5, 5]], dtype=float)
-            )
+            f["Cells"].create_dataset("Centres", data=_cell_min + _cell_size / 2)
             subhalo_counts = _cell_counts(
                 [[_centre_1] * 3, [_centre_2] * 3] * u.Mpc * _a.comoving
             )
@@ -2558,11 +2566,11 @@ def _create_toysoap(
                 "Subhalos", data=np.array([0, 0], dtype=int)
             )
             f["Cells"].create_group("Meta-data")
-            f["Cells/Meta-data"].attrs["dimension"] = np.array([[2, 1, 1]], dtype=int)
-            f["Cells/Meta-data"].attrs["nr_cells"] = np.array([2], dtype=int)
-            f["Cells/Meta-data"].attrs["size"] = (
-                np.array([0.5, 1.0, 1.0]) * _boxsize.to_comoving_value(u.Mpc)
-            ).astype(int)
+            f["Cells/Meta-data"].attrs["dimension"] = _cell_dimension[np.newaxis]
+            f["Cells/Meta-data"].attrs["nr_cells"] = np.array(
+                [np.prod(_cell_dimension)]
+            )
+            f["Cells/Meta-data"].attrs["size"] = _cell_size.astype(int)
             f["Cells"].create_group("OffsetsInFile")
             f["Cells/OffsetsInFile"].create_dataset(
                 "Subhalos", data=np.array([0, subhalo_counts[0]])
