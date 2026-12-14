@@ -154,6 +154,39 @@ _swift_field_metadata = {
         "[ - ] ",
     ),
 }
+# physical constants as written by SWIFT ("SWIFT defaults (PDG 2019)"): CGS value and
+# dimensions as exponents of the internal base units
+_physical_constants_cgs: dict[str, tuple[float, dict[str, int]]] = {
+    "T_CMB_0": (2.7255, {"U_T": 1}),
+    "astronomical_unit": (14959787070000.0, {"U_L": 1}),
+    "avogadro_number": (6.02214076e23, {}),
+    "boltzmann_k": (1.380649e-16, {"U_M": 1, "U_L": 2, "U_t": -2, "U_T": -1}),
+    "caseb_recomb": (2.6e-13, {"U_L": 3, "U_t": -1}),
+    "earth_mass": (5.97217e27, {"U_M": 1}),
+    "earth_radius": (637810000.0, {"U_L": 1}),
+    "electron_charge": (1.602176634e-19, {"U_I": 1, "U_t": 1}),
+    "electron_mass": (9.1093837015e-28, {"U_M": 1}),
+    "electron_volt": (1.602176634e-12, {"U_M": 1, "U_L": 2, "U_t": -2}),
+    "light_year": (9.46063e17, {"U_L": 1}),
+    "newton_G": (6.6743e-08, {"U_M": -1, "U_L": 3, "U_t": -2}),
+    "parsec": (3.08567758149e18, {"U_L": 1}),
+    "planck_h": (6.62607015e-27, {"U_M": 1, "U_L": 2, "U_t": -1}),
+    "planck_hbar": (1.054571817e-27, {"U_M": 1, "U_L": 2, "U_t": -1}),
+    "primordial_He_fraction": (0.248, {}),
+    "proton_mass": (1.67262192369e-24, {"U_M": 1}),
+    "reduced_hubble": (3.2407792894458e-18, {"U_t": -1}),
+    "solar_luminosity": (3.828e33, {"U_M": 1, "U_L": 2, "U_t": -3}),
+    "solar_mass": (1.98841e33, {"U_M": 1}),
+    "solar_radius": (69570000000.0, {"U_L": 1}),
+    "speed_light_c": (29979245800.0, {"U_L": 1, "U_t": -1}),
+    "stefan_boltzmann": (5.670374419e-05, {"U_M": 1, "U_t": -3, "U_T": -4}),
+    "thomson_cross_section": (6.6524587321e-25, {"U_L": 2}),
+    "vacuum_permeability": (
+        0.12566370621219,
+        {"U_M": 1, "U_L": 1, "U_t": -2, "U_I": -2},
+    ),
+    "year": (31556925.1, {"U_t": 1}),
+}
 
 
 def _swift_unit_attrs(
@@ -325,6 +358,57 @@ def _swift_cosmology_attrs() -> dict[str, NDArray]:
         "w": np.array([_w0]),
         "w_0": np.array([_w0]),
         "w_a": np.array([0.0]),
+    }
+
+
+def _swift_units_attrs() -> dict[str, NDArray]:
+    """
+    Create the attributes of a ``"Units"`` (or ``"InternalCodeUnits"``) group.
+
+    Returns
+    -------
+    :obj:`dict`
+        The attribute names and values: the internal base units in CGS.
+    """
+    names = {
+        "U_I": "current",
+        "U_L": "length",
+        "U_M": "mass",
+        "U_T": "temperature",
+        "U_t": "time",
+    }
+    return {
+        f"Unit {name} in cgs ({symbol})": np.array([_unit_cgs[symbol]])
+        for symbol, name in names.items()
+    }
+
+
+def _physical_constants_attrs(internal: bool = False) -> dict[str, NDArray]:
+    """
+    Create the attributes of a ``"PhysicalConstants"`` subgroup (CGS or internal units).
+
+    Parameters
+    ----------
+    internal : :obj:`bool`, default: ``False``
+        If ``True``, give the constants in internal units, otherwise in CGS.
+
+    Returns
+    -------
+    :obj:`dict`
+        The attribute names and values.
+    """
+    return {
+        name: np.array(
+            [
+                value
+                / (
+                    np.prod([_unit_cgs[unit] ** exp for unit, exp in dims.items()])
+                    if internal
+                    else 1
+                )
+            ]
+        )
+        for name, (value, dims) in _physical_constants_cgs.items()
     }
 
 
@@ -1401,6 +1485,23 @@ def _create_toysnap(
             }
         )
         f.create_group("Cosmology").attrs.update(_swift_cosmology_attrs())
+        f.create_group("Code").attrs.update(
+            {
+                "Code": np.bytes_("SWIFT"),
+                "Code Version": np.bytes_("undefined"),
+                "Git Branch": np.bytes_("undefined"),
+                "Git Date": np.bytes_("undefined"),
+                "Git Revision": np.bytes_("undefined"),
+                "RandomSeed": np.array([0], dtype=np.int32),
+            }
+        )
+        f.create_group("InternalCodeUnits").attrs.update(_swift_units_attrs())
+        pcg = f.create_group("PhysicalConstants")
+        pcg.attrs["Constants choice"] = np.bytes_("SWIFT defaults (PDG 2019)")
+        pcg.create_group("CGS").attrs.update(_physical_constants_attrs())
+        pcg.create_group("InternalUnits").attrs.update(
+            _physical_constants_attrs(internal=True)
+        )
         g = f.create_group("Cells")
         g.create_dataset("Centres", data=_cell_min + _cell_size / 2)
         cg = g.create_group("Counts")
@@ -2482,62 +2583,11 @@ def _create_toysoap(
             f["Parameters"].attrs["halo_indices"] = np.array([])
             f["Parameters"].attrs["snapshot_nr"] = 0
             f["Parameters"].attrs["swift_filename"] = "toysnap.hdf5"
-            f.create_group("PhysicalConstants")
-            f["PhysicalConstants"].create_group("CGS")
-            f["PhysicalConstants/CGS"].attrs["T_CMB_0"] = np.array([2.7255])
-            f["PhysicalConstants/CGS"].attrs["astronomical_unit"] = np.array(
-                [1.49597871e13]
+            f.create_group("PhysicalConstants/CGS").attrs.update(
+                _physical_constants_attrs()
             )
-            f["PhysicalConstants/CGS"].attrs["avogadro_number"] = np.array(
-                [6.02214076e23]
-            )
-            f["PhysicalConstants/CGS"].attrs["boltzmann_k"] = np.array([1.380649e-16])
-            f["PhysicalConstants/CGS"].attrs["caseb_recomb"] = np.array([2.6e-13])
-            f["PhysicalConstants/CGS"].attrs["earth_mass"] = np.array([5.97217e27])
-            f["PhysicalConstants/CGS"].attrs["electron_charge"] = np.array(
-                [1.60217663e-19]
-            )
-            f["PhysicalConstants/CGS"].attrs["electron_mass"] = np.array(
-                [9.1093837e-28]
-            )
-            f["PhysicalConstants/CGS"].attrs["electron_volt"] = np.array(
-                [1.60217663e-12]
-            )
-            f["PhysicalConstants/CGS"].attrs["light_year"] = np.array([9.46063e17])
-            f["PhysicalConstants/CGS"].attrs["newton_G"] = np.array([6.6743e-08])
-            f["PhysicalConstants/CGS"].attrs["parsec"] = np.array([3.08567758e18])
-            f["PhysicalConstants/CGS"].attrs["planck_h"] = np.array([6.62607015e-27])
-            f["PhysicalConstants/CGS"].attrs["planck_hbar"] = np.array([1.05457182e-27])
-            f["PhysicalConstants/CGS"].attrs["primordial_He_fraction"] = np.array(
-                [0.248]
-            )
-            f["PhysicalConstants/CGS"].attrs["proton_mass"] = np.array([1.67262192e-24])
-            f["PhysicalConstants/CGS"].attrs["reduced_hubble"] = np.array(
-                [3.24077929e-18]
-            )
-            f["PhysicalConstants/CGS"].attrs["solar_mass"] = np.array([1.98841e33])
-            f["PhysicalConstants/CGS"].attrs["speed_light_c"] = np.array(
-                [2.99792458e10]
-            )
-            f["PhysicalConstants/CGS"].attrs["stefan_boltzmann"] = np.array(
-                [5.67037442e-05]
-            )
-            f["PhysicalConstants/CGS"].attrs["thomson_cross_section"] = np.array(
-                [6.65245873e-25]
-            )
-            f["PhysicalConstants/CGS"].attrs["year"] = np.array([31556925.1])
             f.create_group("SWIFT")
-            f.create_group("Units")
-            for name, symbol in (
-                ("current", "U_I"),
-                ("length", "U_L"),
-                ("mass", "U_M"),
-                ("temperature", "U_T"),
-                ("time", "U_t"),
-            ):
-                f["Units"].attrs[f"Unit {name} in cgs ({symbol})"] = np.array(
-                    [_unit_cgs[symbol]]
-                )
+            f.create_group("Units").attrs.update(_swift_units_attrs())
             # SOAP property groups (intermediate groups are created implicitly);
             apertures = (1000, 100, 10, 3000, 300, 30, 500, 50)
             sphere_groups = [
