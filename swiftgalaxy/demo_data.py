@@ -27,6 +27,13 @@ _toysoap_membership_filebase = _demo_data_dir / "toysoap_membership"
 _toysoap_virtual_snapshot_filename = _demo_data_dir / "toysnap_virtual.hdf5"
 _toycaesar_filename = _demo_data_dir / "toycaesar.hdf5"
 _present_particle_types = {0: "gas", 1: "dark_matter", 4: "stars", 5: "black_holes"}
+# named aliases (soft links) of the particle type groups in SWIFT snapshots
+_swift_group_aliases = {
+    0: "GasParticles",
+    1: "DMParticles",
+    4: "StarsParticles",
+    5: "BHParticles",
+}
 _boxsize = 10.0 * u.Mpc * _a.comoving
 # top-level cells: the box is split in two along the x-axis
 _cell_dimension = np.array([2, 1, 1])
@@ -1600,6 +1607,7 @@ def _create_toysnap(
                         convertible_to_comoving=field != "ParticleIDs",
                     )
                 )
+            f[_swift_group_aliases[ptype]] = h5py.SoftLink(f"/PartType{ptype}")
 
     return
 
