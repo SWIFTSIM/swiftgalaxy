@@ -98,19 +98,22 @@ _vcentre_offset = 1.0  # km/s
 _T_g_background = 1e4  # K
 _T_g_galaxy = 1e3  # K
 
-_Om_m = 0.3
-_Om_l = 0.7
-_Om_b = 0.05
-_h0 = 68.09999997 / 100
+# cosmology, matching the web_examples (EAGLE) data
+_Om_m = 0.307
+_Om_l = 0.693
+_Om_b = 0.0482519
+_h = 0.6777
 _w0 = -1.0
-_rho_c = (3 * (_h0 * 100 * u.km / u.s / u.Mpc) ** 2 / 8 / np.pi / u.G).to(
-    u.solMass / u.kpc**3
-) * _a.comoving**-3
-_age = u.unyt_quantity.from_astropy(
-    LambdaCDM(
-        H0=_h0 * 100 * U.km / U.s / U.Mpc, Om0=_Om_m, Ode0=_Om_l, Ob0=_Om_b
-    ).lookback_time(np.inf)
+_cosmology = LambdaCDM(
+    H0=_h * 100 * U.km / U.s / U.Mpc, Om0=_Om_m, Ode0=_Om_l, Ob0=_Om_b
 )
+_redshift = 1 / _scale_factor - 1
+# Hubble parameter, critical density (physical) and age at the snapshot redshift
+_H = u.unyt_quantity.from_astropy(_cosmology.H(_redshift))
+_rho_c = u.unyt_quantity.from_astropy(_cosmology.critical_density(_redshift)).to(
+    u.solMass / u.kpc**3
+)
+_age = u.unyt_quantity.from_astropy(_cosmology.age(_redshift))
 # internal (SWIFT) base units in CGS
 _unit_cgs = {
     "U_M": (1 * cosmo_units["mass"]).to_value(u.g),
@@ -1448,7 +1451,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
                     f[f"V{coord}{ct}"].attrs["Dimension_Time"] = 0.0
                     f[f"V{coord}{ct}"].attrs["Dimension_Velocity"] = 1.0
             f.create_group("Configuration")
-            f["Configuration"].attrs["h_val"] = _h0
+            f["Configuration"].attrs["h_val"] = _h
             f["Configuration"].attrs["w_of_DE"] = _w0
             f["Configuration"].attrs["Omega_DE"] = _Om_l
             f["Configuration"].attrs["Omega_b"] = _Om_b
@@ -2106,15 +2109,13 @@ def _create_toycaesar(
         f["/halo_data/vel"].attrs["unit"] = "km/s"
         f.create_group("simulation_attributes")
         f["/simulation_attributes"].attrs["Densities"] = [
-            200 * _rho_c.to_comoving_value(u.solMass / u.kpc**3),
-            500 * _rho_c.to_comoving_value(u.solMass / u.kpc**3),
-            2500 * _rho_c.to_comoving_value(u.solMass / u.kpc**3),
+            200 * _rho_c.to_value(u.solMass / u.kpc**3),
+            500 * _rho_c.to_value(u.solMass / u.kpc**3),
+            2500 * _rho_c.to_value(u.solMass / u.kpc**3),
         ]
         # f["/simulation_attributes"].attrs["E_z"] = ...
         f["/simulation_attributes"].attrs["G"] = 4.51691362044e-39
-        f["/simulation_attributes"].attrs["H_z"] = (
-            _h0 * 100 * u.km / u.s / u.Mpc
-        ).to_value(u.s**-1)
+        f["/simulation_attributes"].attrs["H_z"] = _H.to_value(u.s**-1)
         # f["/simulation_attributes"].attrs["Om_z"] = ...
         f["/simulation_attributes"].attrs["XH"] = 0.76
         f["/simulation_attributes"].attrs["baryons_present"] = True
@@ -2124,13 +2125,13 @@ def _create_toycaesar(
         )
         f["/simulation_attributes"].attrs["boxsize_units"] = "kpccm"
         f["/simulation_attributes"].attrs["cosmological_simulation"] = True
-        f["/simulation_attributes"].attrs["critical_density"] = (
-            _rho_c.to_comoving_value(u.solMass / u.kpc**3)
+        f["/simulation_attributes"].attrs["critical_density"] = _rho_c.to_value(
+            u.solMass / u.kpc**3
         )
         f["/simulation_attributes"].attrs["ds_type"] = "SwiftDataset"
         # f["/simulation_attributes"].attrs["effective_resolution"] = ...
         # f["/simulation_attributes"].attrs["fullpath"] = ...
-        f["/simulation_attributes"].attrs["hubble_constant"] = 0.7
+        f["/simulation_attributes"].attrs["hubble_constant"] = _h
         f["/simulation_attributes"].attrs["mean_interparticle_separation"] = (
             _boxsize.to_comoving_value(u.kpc) / _n_dm_all ** (1 / 3)
         )
@@ -2142,9 +2143,9 @@ def _create_toycaesar(
         f["/simulation_attributes"].attrs["ntot"] = (
             _n_g_all + _n_dm_all + _n_s_1 + _n_s_2 + _n_bh_1 + _n_bh_2
         )
-        f["/simulation_attributes"].attrs["omega_baryon"] = 0.05
-        f["/simulation_attributes"].attrs["omega_lambda"] = 0.7
-        f["/simulation_attributes"].attrs["omega_matter"] = 0.3
+        f["/simulation_attributes"].attrs["omega_baryon"] = _Om_b
+        f["/simulation_attributes"].attrs["omega_lambda"] = _Om_l
+        f["/simulation_attributes"].attrs["omega_matter"] = _Om_m
         f["/simulation_attributes"].attrs["redshift"] = 0.0
         f["/simulation_attributes"].attrs["scale_factor"] = 1.0
         f["/simulation_attributes"].attrs["search_radius"] = [300.0, 1000.0, 3000.0]
