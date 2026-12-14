@@ -1663,6 +1663,26 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
         The base name for catalogue files (several files ``base.properties``,
         ``base.catalog_groups``, etc. will be created).
     """
+    # unbound particles of each group: the half of the background in the group's cell,
+    # ordered by particle type
+    unbound_ids, unbound_types = [], []
+    for index in (0, 1):
+        ids, types = [], []
+        for ptype in _present_particle_types:
+            n_b = _n_by_ptype[ptype][0]
+            background = _id_range(ptype, None)
+            half = background[: n_b // 2] if index == 0 else background[n_b // 2 :]
+            ids.append(half)
+            types.append(np.full(half.size, ptype))
+        unbound_ids.append(np.concatenate(ids))
+        unbound_types.append(np.concatenate(types))
+    n_unbound = np.array([ids.size for ids in unbound_ids])
+    n_bound = np.array(
+        [
+            sum(_n_by_ptype[ptype][1 + index] for ptype in _present_particle_types)
+            for index in (0, 1)
+        ]
+    )
     if not Path(f"{filebase}.properties").is_file():
         with h5py.File(f"{filebase}.properties", "w") as f:
             f.create_group("SimulationInfo")
@@ -1852,16 +1872,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
     if not Path(f"{filebase}.catalog_groups").is_file():
         with h5py.File(f"{filebase}.catalog_groups", "w") as f:
             f.create_dataset("File_id", data=np.array([0, 0], dtype=int))
-            f.create_dataset(
-                "Group_Size",
-                data=np.array(
-                    [
-                        _n_g_all // 2 + _n_dm_all // 2 + _n_s_1 + _n_bh_1,
-                        _n_g_all // 2 + _n_dm_all // 2 + _n_s_2 + _n_bh_2,
-                    ],
-                    dtype=int,
-                ),
-            )
+            f.create_dataset("Group_Size", data=n_bound + n_unbound)
             f.create_dataset("Num_of_files", data=np.array([1], dtype=int))
             f.create_dataset("Num_of_groups", data=np.array([2], dtype=int))
             f.create_dataset(
@@ -1871,10 +1882,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
                 "Offset",
                 data=np.array([0, _n_g_1 + _n_dm_1 + _n_s_1 + _n_bh_1], dtype=int),
             )
-            f.create_dataset(
-                "Offset_unbound",
-                data=np.array([0, _n_g_b // 2 + _n_dm_b // 2], dtype=int),
-            )
+            f.create_dataset("Offset_unbound", data=np.array([0, n_unbound[0]]))
             f.create_dataset("Parent_halo_ID", data=np.array([-1, -1], dtype=int))
             f.create_dataset("Total_num_of_groups", data=np.array([2], dtype=int))
     if not Path(f"{filebase}.catalog_particles").is_file():
@@ -1922,16 +1930,8 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
         with h5py.File(f"{filebase}.catalog_particles.unbound", "w") as f:
             f.create_dataset("File_id", data=np.array([0], dtype=int))
             f.create_dataset("Num_of_files", data=np.array([1], dtype=int))
-            f.create_dataset(
-                "Num_of_particles_in_groups",
-                data=np.array([_n_g_b // 2 + _n_dm_b // 2, _n_g_b // 2 + _n_dm_b // 2]),
-            )
-            f.create_dataset(
-                "Particle_IDs",
-                data=np.concatenate(
-                    [_id_range(ptype, None) for ptype in _present_particle_types]
-                ),
-            )
+            f.create_dataset("Num_of_particles_in_groups", data=n_unbound)
+            f.create_dataset("Particle_IDs", data=np.concatenate(unbound_ids))
             f.create_dataset(
                 "Total_num_of_particles_in_all_groups",
                 data=np.array([_n_g_b + _n_dm_b], dtype=int),
@@ -1985,18 +1985,8 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
         with h5py.File(f"{filebase}.catalog_parttypes.unbound", "w") as f:
             f.create_dataset("File_id", data=np.array([0], dtype=int))
             f.create_dataset("Num_of_files", data=np.array([1], dtype=int))
-            f.create_dataset(
-                "Num_of_particles_in_groups",
-                data=np.array(
-                    [_n_g_b // 2 + _n_dm_b // 2, _n_g_b // 2 + _n_dm_b // 2], dtype=int
-                ),
-            )
-            f.create_dataset(
-                "Particle_types",
-                data=np.concatenate(
-                    (0 * np.ones(_n_g_b, dtype=int), 1 * np.ones(_n_dm_b, dtype=int))
-                ),
-            )
+            f.create_dataset("Num_of_particles_in_groups", data=n_unbound)
+            f.create_dataset("Particle_types", data=np.concatenate(unbound_types))
             f.create_dataset(
                 "Total_num_of_particles_in_all_groups",
                 data=np.array([_n_g_b + _n_dm_b], dtype=int),
@@ -2945,11 +2935,6 @@ def _create_toysoap(
                 for ptype in _present_particle_types:
                     _, n_1, n_2 = _n_by_ptype[ptype]
                     g = f.create_group(f"PartType{ptype}")
-                    ds_fof = g.create_dataset(
-                        "FOFGroupIDs",
-                        data=_with_background(ptype, _fof_id_none, *_fof_ids),
-                        dtype=int,
-                    )
                     ds_grnr = g.create_dataset(
                         "GroupNr_bound",
                         data=_with_background(ptype, -1, *_soap_halo_catalogue_index),
@@ -2961,14 +2946,6 @@ def _create_toysoap(
                             ptype, -1, np.arange(n_1), np.arange(n_2)
                         ),
                         dtype=int,
-                    )
-                    ds_fof.attrs.update(
-                        _swift_unit_attrs(
-                            description=(
-                                "Friends-Of-Friends ID of the group in which this "
-                                "particle is a member, or -1 if none"
-                            )
-                        )
                     )
                     ds_grnr.attrs.update(
                         _swift_unit_attrs(
@@ -2987,7 +2964,7 @@ def _create_toysoap(
                         )
                     )
                     # SOAP's make_virtual_snapshot otherwise loudly fills these in
-                    for ds in (ds_fof, ds_grnr, ds_rank):
+                    for ds in (ds_grnr, ds_rank):
                         ds.attrs["Value stored as physical"] = np.array([1])
                         ds.attrs["Property can be converted to comoving"] = np.array(
                             [0]
