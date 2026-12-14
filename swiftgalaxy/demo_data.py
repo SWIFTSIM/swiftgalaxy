@@ -114,6 +114,7 @@ _rho_c = u.unyt_quantity.from_astropy(_cosmology.critical_density(_redshift)).to
     u.solMass / u.kpc**3
 )
 _age = u.unyt_quantity.from_astropy(_cosmology.age(_redshift))
+_a_begin = 1 / 128  # scale factor at the start of the (notional) simulation
 # internal (SWIFT) base units in CGS
 _unit_cgs = {
     "U_M": (1 * cosmo_units["mass"]).to_value(u.g),
@@ -200,6 +201,100 @@ def _swift_unit_attrs(
     if description is not None:
         attrs["Description"] = description
     return attrs
+
+
+def _swift_cosmology_attrs() -> dict[str, NDArray]:
+    """
+    Create the attributes of the ``"Cosmology"`` group of a SWIFT (or SOAP) file.
+
+    Values are derived from ``_cosmology`` at the snapshot redshift and given in the
+    internal units (``_unit_cgs``). The set of attributes matches that of the
+    web_examples (SWIFT-EAGLE) snapshot: no radiation and no neutrinos.
+
+    Returns
+    -------
+    :obj:`dict`
+        The attribute names and values.
+    """
+    time_unit = _unit_cgs["U_t"] * u.s
+    density_unit = _unit_cgs["U_M"] * u.g / (_unit_cgs["U_L"] * u.cm) ** 3
+
+    def internal(quantity: U.Quantity, unit: u.unyt_quantity) -> NDArray:
+        """
+        Convert an :mod:`astropy` quantity to a 1-element array in internal units.
+
+        Parameters
+        ----------
+        quantity : :class:`~astropy.units.Quantity`
+            The quantity to convert.
+
+        unit : :class:`~unyt.array.unyt_quantity`
+            The internal unit.
+
+        Returns
+        -------
+        :class:`~numpy.ndarray`
+            The value in internal units.
+        """
+        return np.array(
+            [(u.unyt_quantity.from_astropy(quantity) / unit).to_value(u.dimensionless)]
+        )
+
+    z_begin = 1 / _a_begin - 1
+    rho_c0 = _cosmology.critical_density0
+    x = _cosmology.Om(_redshift) - 1
+    return {
+        "Cosmological run": np.array([1], dtype=np.int32),
+        "Critical density [internal units]": internal(
+            _cosmology.critical_density(_redshift), density_unit
+        ),
+        "Critical density at redshift zero [internal units]": internal(
+            rho_c0, density_unit
+        ),
+        "H [internal units]": internal(_cosmology.H(_redshift), 1 / time_unit),
+        "H0 [internal units]": internal(_cosmology.H0, 1 / time_unit),
+        "Hubble time [internal units]": internal(1 / _cosmology.H0, time_unit),
+        "Lookback time [internal units]": internal(
+            _cosmology.lookback_time(_redshift), time_unit
+        ),
+        "Mean baryonic density [internal units]": internal(
+            _Om_b * rho_c0 / _scale_factor**3, density_unit
+        ),
+        "Mean matter density [internal units]": internal(
+            _Om_m * rho_c0 / _scale_factor**3, density_unit
+        ),
+        "N_eff": np.array([0.0]),
+        "N_nu": np.array([0], dtype=np.int32),
+        "N_ur": np.array([0.0]),
+        "Omega_b": np.array([_Om_b]),
+        "Omega_cdm": np.array([_Om_m - _Om_b]),
+        "Omega_g": np.array([0.0]),
+        "Omega_k": np.array([0.0]),
+        "Omega_lambda": np.array([_Om_l]),
+        "Omega_m": np.array([_Om_m]),
+        "Omega_nu": np.array([0.0]),
+        "Omega_nu_0": np.array([0.0]),
+        "Omega_r": np.array([0.0]),
+        "Omega_ur": np.array([0.0]),
+        "Redshift": np.array([_redshift]),
+        "Scale-factor": np.array([_scale_factor]),
+        "T_CMB_0 [K]": np.array([0.0]),
+        "T_CMB_0 [internal units]": np.array([0.0]),
+        "T_nu_0 [eV]": np.array([0.0]),
+        "T_nu_0 [internal units]": np.array([0.0]),
+        "Universe age [internal units]": internal(_cosmology.age(_redshift), time_unit),
+        # Bryan & Norman (1998), relative to the critical density
+        "Virial overdensity (BN98)": np.array([18 * np.pi**2 + 82 * x - 39 * x**2]),
+        "a_beg": np.array([_a_begin]),
+        "a_end": np.array([1.0]),
+        "deg_nu_tot": np.array([0.0]),
+        "h": np.array([_h]),
+        "time_beg [internal units]": internal(_cosmology.age(z_begin), time_unit),
+        "time_end [internal units]": internal(_cosmology.age(0), time_unit),
+        "w": np.array([_w0]),
+        "w_0": np.array([_w0]),
+        "w_a": np.array([0.0]),
+    }
 
 
 def _swift_storage_attrs(
@@ -1237,48 +1332,7 @@ def _create_toysnap(
     sd.write(snapfile)
 
     with h5py.File(snapfile, "r+") as f:
-        f.create_group("Cosmology")
-        f["Cosmology"].attrs["Cosmological run"] = np.array([1])
-        f["Cosmology"].attrs["Critical density [internal units]"] = np.array(
-            [12.87106552]
-        )
-        f["Cosmology"].attrs["H [internal units]"] = np.array([68.09999997])
-        f["Cosmology"].attrs["H0 [internal units]"] = np.array([68.09999997])
-        f["Cosmology"].attrs["Hubble time [internal units]"] = np.array([0.01468429])
-        f["Cosmology"].attrs["Lookback time [internal units]"] = np.array(
-            [9.02056208e-16]
-        )
-        f["Cosmology"].attrs["M_nu_eV"] = np.array([0.06])
-        f["Cosmology"].attrs["N_eff"] = np.array([3.04400163])
-        f["Cosmology"].attrs["N_nu"] = np.array([1.0])
-        f["Cosmology"].attrs["N_ur"] = np.array([2.0308])
-        f["Cosmology"].attrs["Omega_b"] = np.array([0.0486])
-        f["Cosmology"].attrs["Omega_cdm"] = np.array([0.256011])
-        f["Cosmology"].attrs["Omega_g"] = np.array([5.33243487e-05])
-        f["Cosmology"].attrs["Omega_k"] = np.array([2.5212783e-09])
-        f["Cosmology"].attrs["Omega_lambda"] = np.array([0.693922])
-        f["Cosmology"].attrs["Omega_m"] = np.array([0.304611])
-        f["Cosmology"].attrs["Omega_nu"] = np.array([0.00138908])
-        f["Cosmology"].attrs["Omega_nu_0"] = np.array([0.00138908])
-        f["Cosmology"].attrs["Omega_r"] = np.array([7.79180471e-05])
-        f["Cosmology"].attrs["Omega_ur"] = np.array([2.45936984e-05])
-        f["Cosmology"].attrs["Redshift"] = np.array([0.0])
-        f["Cosmology"].attrs["Scale-factor"] = np.array([1.0])
-        f["Cosmology"].attrs["T_CMB_0 [K]"] = np.array([2.7255])
-        f["Cosmology"].attrs["T_CMB_0 [internal units]"] = np.array([2.7255])
-        f["Cosmology"].attrs["T_nu_0 [eV]"] = np.array([0.00016819])
-        f["Cosmology"].attrs["T_nu_0 [internal units]"] = np.array([1.9517578])
-        f["Cosmology"].attrs["Universe_age [internal units]"] = np.array([0.01407376])
-        f["Cosmology"].attrs["a_beg"] = np.array([0.03125])
-        f["Cosmology"].attrs["a_end"] = np.array([1.0])
-        f["Cosmology"].attrs["deg_nu"] = np.array([1.0])
-        f["Cosmology"].attrs["deg_nu_tot"] = np.array([1.0])
-        f["Cosmology"].attrs["h"] = np.array([0.681])
-        f["Cosmology"].attrs["time_beg [internal units]"] = np.array([9.66296122e-05])
-        f["Cosmology"].attrs["time_end [internal units]"] = np.array([0.01407376])
-        f["Cosmology"].attrs["w"] = np.array([-1.0])
-        f["Cosmology"].attrs["w_0"] = np.array([-1.0])
-        f["Cosmology"].attrs["w_a"] = np.array([0.0])
+        f.create_group("Cosmology").attrs.update(_swift_cosmology_attrs())
         g = f.create_group("Cells")
         g.create_dataset("Centres", data=_cell_min + _cell_size / 2)
         cg = g.create_group("Counts")
@@ -2237,54 +2291,7 @@ def _create_toysoap(
             f.create_group("Code")
             f["Code"].attrs["Code"] = "SOAP"
             f["Code"].attrs["git_hash"] = "undefined"
-            f.create_group("Cosmology")
-            f["Cosmology"].attrs["Cosmological run"] = np.array([1])
-            f["Cosmology"].attrs["Critical density [internal units]"] = np.array(
-                [12.87106552]
-            )
-            f["Cosmology"].attrs["H [internal units]"] = np.array([68.09999997])
-            f["Cosmology"].attrs["H0 [internal units]"] = np.array([68.09999997])
-            f["Cosmology"].attrs["Hubble time [internal units]"] = np.array(
-                [0.01468429]
-            )
-            f["Cosmology"].attrs["Lookback time [internal units]"] = np.array(
-                [9.02056208e-16]
-            )
-            f["Cosmology"].attrs["M_nu_eV"] = np.array([0.06])
-            f["Cosmology"].attrs["N_eff"] = np.array([3.04400163])
-            f["Cosmology"].attrs["N_nu"] = np.array([1.0])
-            f["Cosmology"].attrs["N_ur"] = np.array([2.0308])
-            f["Cosmology"].attrs["Omega_b"] = np.array([0.0486])
-            f["Cosmology"].attrs["Omega_cdm"] = np.array([0.256011])
-            f["Cosmology"].attrs["Omega_g"] = np.array([5.33243487e-05])
-            f["Cosmology"].attrs["Omega_k"] = np.array([2.5212783e-09])
-            f["Cosmology"].attrs["Omega_lambda"] = np.array([0.693922])
-            f["Cosmology"].attrs["Omega_m"] = np.array([0.304611])
-            f["Cosmology"].attrs["Omega_nu"] = np.array([0.00138908])
-            f["Cosmology"].attrs["Omega_nu_0"] = np.array([0.00138908])
-            f["Cosmology"].attrs["Omega_r"] = np.array([7.79180471e-05])
-            f["Cosmology"].attrs["Omega_ur"] = np.array([2.45936984e-05])
-            f["Cosmology"].attrs["Redshift"] = np.array([0.0])
-            f["Cosmology"].attrs["Scale-factor"] = np.array([1.0])
-            f["Cosmology"].attrs["T_CMB_0 [K]"] = np.array([2.7255])
-            f["Cosmology"].attrs["T_CMB_0 [internal units]"] = np.array([2.7255])
-            f["Cosmology"].attrs["T_nu_0 [eV]"] = np.array([0.00016819])
-            f["Cosmology"].attrs["T_nu_0 [internal units]"] = np.array([1.9517578])
-            f["Cosmology"].attrs["Universe_age [internal units]"] = np.array(
-                [0.01407376]
-            )
-            f["Cosmology"].attrs["a_beg"] = np.array([0.03125])
-            f["Cosmology"].attrs["a_end"] = np.array([1.0])
-            f["Cosmology"].attrs["deg_nu"] = np.array([1.0])
-            f["Cosmology"].attrs["deg_nu_tot"] = np.array([1.0])
-            f["Cosmology"].attrs["h"] = np.array([0.681])
-            f["Cosmology"].attrs["time_beg [internal units]"] = np.array(
-                [9.66296122e-05]
-            )
-            f["Cosmology"].attrs["time_end [internal units]"] = np.array([0.01407376])
-            f["Cosmology"].attrs["w"] = np.array([-1.0])
-            f["Cosmology"].attrs["w_0"] = np.array([-1.0])
-            f["Cosmology"].attrs["w_a"] = np.array([0.0])
+            f.create_group("Cosmology").attrs.update(_swift_cosmology_attrs())
             f.create_group("Header")
             f["Header"].attrs["BoxSize"] = np.ones(3) * _boxsize.to_comoving_value(
                 u.Mpc
