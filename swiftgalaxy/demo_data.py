@@ -77,6 +77,13 @@ _bh_offset = 3e-6  # Mpc, black holes offset from centre to avoid r==0 warnings
 # ToyHF: half-width of the spatial mask, and aperture used to define regions
 _toyhf_mask_half_width = 0.1  # comoving Mpc
 _toyhf_aperture = 0.5  # comoving Mpc
+# halo catalogue identifiers of the two galaxies
+_fof_ids = (1, 2)
+_fof_id_none = 2**31 - 1  # FOF group ID of particles not in a group
+_soap_halo_catalogue_index = (1111, 2222)  # index in the SOAP input halo catalogue
+# offsets keeping the different centre definitions in the catalogues distinguishable
+_centre_offset = 0.001  # comoving Mpc
+_vcentre_offset = 1.0  # km/s
 _T_g_background = 1e4  # K
 _T_g_galaxy = 1e3  # K
 
@@ -1314,7 +1321,7 @@ def _create_toysnap(
             for ptype in _present_particle_types:
                 f[f"PartType{ptype}"].create_dataset(
                     "FOFGroupIDs",
-                    data=_with_background(ptype, 2**31 - 1, 1, 2),
+                    data=_with_background(ptype, _fof_id_none, *_fof_ids),
                     dtype=int,
                 )
                 f[f"PartType{ptype}/FOFGroupIDs"].attrs.update(_swift_unit_attrs())
@@ -1372,7 +1379,7 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             for coord in "XYZ":
                 f.create_dataset(
                     f"{coord}c",
-                    data=np.array([_centre_1, _centre_2], dtype=float) + 0.001,
+                    data=np.array([_centre_1, _centre_2], dtype=float) + _centre_offset,
                 )
                 (
                     f.create_dataset(
@@ -1383,18 +1390,16 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
                 (
                     f.create_dataset(
                         f"{coord}cmbp",
-                        data=np.array([_centre_1, _centre_2], dtype=float) + 0.002,
+                        data=np.array([_centre_1, _centre_2], dtype=float)
+                        + 2 * _centre_offset,
                     )
                 )
-                f.create_dataset(
-                    f"{coord}c_gas", data=np.array([0.003, 0.003], dtype=float)
-                )
-                f.create_dataset(
-                    f"{coord}c_star", data=np.array([0.004, 0.004], dtype=float)
-                )
+                f.create_dataset(f"{coord}c_gas", data=np.full(2, 3 * _centre_offset))
+                f.create_dataset(f"{coord}c_star", data=np.full(2, 4 * _centre_offset))
                 f.create_dataset(
                     f"V{coord}c",
-                    data=np.array([_vcentre_1, _vcentre_2], dtype=float) + 1.0,
+                    data=np.array([_vcentre_1, _vcentre_2], dtype=float)
+                    + _vcentre_offset,
                 )
                 (
                     f.create_dataset(
@@ -1405,14 +1410,13 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
                 (
                     f.create_dataset(
                         f"V{coord}cmbp",
-                        data=np.array([_vcentre_1, _vcentre_2], dtype=float) + 2.0,
+                        data=np.array([_vcentre_1, _vcentre_2], dtype=float)
+                        + 2 * _vcentre_offset,
                     )
                 )
+                f.create_dataset(f"V{coord}c_gas", data=np.full(2, 3 * _vcentre_offset))
                 f.create_dataset(
-                    f"V{coord}c_gas", data=np.array([3.0, 3.0], dtype=float)
-                )
-                f.create_dataset(
-                    f"V{coord}c_star", data=np.array([4.0, 4.0], dtype=float)
+                    f"V{coord}c_star", data=np.full(2, 4 * _vcentre_offset)
                 )
                 for ct in ("c", "cminpot", "cmbp", "c_gas", "c_star"):
                     f[f"{coord}{ct}"].attrs["Dimension_Length"] = 1.0
@@ -1865,21 +1869,9 @@ def _create_toycaesar(
         )
         f["/galaxy_data"].create_dataset(
             "pos",
-            data=np.array(
-                [
-                    [
-                        _centre_1 * 1000 + 1.0,
-                        _centre_1 * 1000 + 1.0,
-                        _centre_1 * 1000 + 1.0,
-                    ],
-                    [
-                        _centre_2 * 1000 + 1.0,
-                        _centre_2 * 1000 + 1.0,
-                        _centre_2 * 1000 + 1.0,
-                    ],
-                ],
-                dtype=float,
-            ),
+            # kpc
+            data=np.array([[_centre_1] * 3, [_centre_2] * 3], dtype=float) * 1000
+            + _centre_offset * 1000,
         )
         f["/galaxy_data/pos"].attrs["unit"] = "kpccm"
         if include_slist:
@@ -1891,13 +1883,8 @@ def _create_toycaesar(
             )
         f["/galaxy_data"].create_dataset(
             "vel",
-            data=np.array(
-                [
-                    [_vcentre_1 + 1.0, _vcentre_1 + 1.0, _vcentre_1 + 1.0],
-                    [_vcentre_2 + 1.0, _vcentre_2 + 1.0, _vcentre_2 + 1.0],
-                ],
-                dtype=float,
-            ),
+            data=np.array([[_vcentre_1] * 3, [_vcentre_2] * 3], dtype=float)
+            + _vcentre_offset,
         )
         f["/galaxy_data/vel"].attrs["unit"] = "km/s"
         f.create_group("global_lists")
@@ -2075,21 +2062,9 @@ def _create_toycaesar(
         )
         f["/halo_data"].create_dataset(
             "pos",
-            data=np.array(
-                [
-                    [
-                        _centre_1 * 1000 + 1.0,
-                        _centre_1 * 1000 + 1.0,
-                        _centre_1 * 1000 + 1.0,
-                    ],
-                    [
-                        _centre_2 * 1000 + 1.0,
-                        _centre_2 * 1000 + 1.0,
-                        _centre_2 * 1000 + 1.0,
-                    ],
-                ],
-                dtype=float,
-            ),
+            # kpc
+            data=np.array([[_centre_1] * 3, [_centre_2] * 3], dtype=float) * 1000
+            + _centre_offset * 1000,
         )
         f["/halo_data/pos"].attrs["unit"] = "kpccm"
         if include_slist:
@@ -2101,13 +2076,8 @@ def _create_toycaesar(
             )
         f["/halo_data"].create_dataset(
             "vel",
-            data=np.array(
-                [
-                    [_vcentre_1 + 1.0, _vcentre_1 + 1.0, _vcentre_1 + 1.0],
-                    [_vcentre_2 + 1.0, _vcentre_2 + 1.0, _vcentre_2 + 1.0],
-                ],
-                dtype=float,
-            ),
+            data=np.array([[_vcentre_1] * 3, [_vcentre_2] * 3], dtype=float)
+            + _vcentre_offset,
         )
         f["/halo_data/vel"].attrs["unit"] = "km/s"
         f.create_group("simulation_attributes")
@@ -2502,7 +2472,7 @@ def _create_toysoap(
                             [_centre_2, _centre_2, _centre_2],
                         ]
                     )
-                    + i_so * 0.001,
+                    + i_so * _centre_offset,
                     dtype=float,
                 )
                 com_ds.attrs.update(
@@ -2523,7 +2493,7 @@ def _create_toysoap(
                             [_vcentre_2, _vcentre_2, _vcentre_2],
                         ]
                     )
-                    + i_so,
+                    + i_so * _vcentre_offset,
                     dtype=float,
                 )
                 comv_ds.attrs.update(
@@ -2662,7 +2632,7 @@ def _create_toysoap(
                 )
             )
             hbt_hostfof = f["InputHalos/HBTplus"].create_dataset(
-                "HostFOFId", data=np.array([1, 2]), dtype=int
+                "HostFOFId", data=np.array(_fof_ids), dtype=int
             )
             hbt_hostfof.attrs.update(
                 _swift_unit_attrs(
@@ -2678,7 +2648,9 @@ def _create_toysoap(
                 )
             )
             hci = f["InputHalos"].create_dataset(
-                "HaloCatalogueIndex", data=np.array([1111, 2222]), dtype=int
+                "HaloCatalogueIndex",
+                data=np.array(_soap_halo_catalogue_index),
+                dtype=int,
             )
             hci.attrs.update(
                 _swift_unit_attrs(
@@ -2790,12 +2762,12 @@ def _create_toysoap(
                     g = f.create_group(f"PartType{ptype}")
                     ds_fof = g.create_dataset(
                         "FOFGroupIDs",
-                        data=_with_background(ptype, 2**31 - 1, 1, 2),
+                        data=_with_background(ptype, _fof_id_none, *_fof_ids),
                         dtype=int,
                     )
                     ds_grnr = g.create_dataset(
                         "GroupNr_bound",
-                        data=_with_background(ptype, -1, 1111, 2222),
+                        data=_with_background(ptype, -1, *_soap_halo_catalogue_index),
                         dtype=int,
                     )
                     ds_rank = g.create_dataset(
