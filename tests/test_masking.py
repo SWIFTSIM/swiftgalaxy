@@ -727,11 +727,9 @@ class TestLazyMask:
         assert isinstance(combined_lm.mask, np.ndarray)
         assert combined_lm.mask.dtype == int
         assert sg._spatial_mask is not None
-        # expect length // 4 since we did [::2] twice:
-        assert (
-            combined_lm.mask.size
-            == np.sum(sg._spatial_mask._get_masked_counts_offsets()[0]["gas"]) // 4
-        )
+        # expect the length after applying [::2] twice:
+        n = np.sum(sg._spatial_mask._get_masked_counts_offsets()[0]["gas"])
+        assert combined_lm.mask.size == np.arange(n)[::2][::2].size
 
 
 class TestMaskCollection:
@@ -786,9 +784,6 @@ class TestMaskCollection:
         assert isinstance(combined_mc.dark_matter.mask, np.ndarray)
         assert combined_mc.dark_matter.mask.dtype == int
         assert sg._spatial_mask is not None
-        # expect length // 4 since we did [::2] twice:
-        assert (
-            combined_mc.dark_matter.mask.size
-            == np.sum(sg._spatial_mask._get_masked_counts_offsets()[0]["dark_matter"])
-            // 4
-        )
+        # expect the length after applying [::2] twice:
+        n = np.sum(sg._spatial_mask._get_masked_counts_offsets()[0]["dark_matter"])
+        assert combined_mc.dark_matter.mask.size == np.arange(n)[::2][::2].size
