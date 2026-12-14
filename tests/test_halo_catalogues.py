@@ -38,6 +38,7 @@ from swiftgalaxy.demo_data import (
     _centre_2,
     _vcentre_1,
     _present_particle_types,
+    _halo_mass,
 )
 from swiftgalaxy import SWIFTGalaxy, MaskCollection
 from swiftgalaxy.halo_catalogues import (
@@ -560,7 +561,7 @@ class TestVelociraptor:
         assert "Masked velociraptor catalogue at" in vr.__repr__()
         # pick one of the default attributes to check
         assert_allclose_units(
-            vr.masses.mvir, 1.0e12 * u.Msun, rtol=reltol_nd, atol=abstol_m
+            vr.masses.mvir, _halo_mass[0] * u.Msun, rtol=reltol_nd, atol=abstol_m
         )
 
     def test_masking_catalogue(self, vr_multi):
@@ -568,7 +569,7 @@ class TestVelociraptor:
         # pick one of the default attributes to check
         assert_allclose_units(
             vr_multi.masses.mvir,
-            [1.0e12 * u.Msun, 1.1e12 * u.Msun],
+            [m * u.Msun for m in _halo_mass],
             rtol=reltol_nd,
             atol=abstol_m,
         )
@@ -624,7 +625,7 @@ class TestVelociraptorWithSWIFTGalaxy:
         """Check that we can expose the halo properties through the SWIFTGalaxy object."""
         assert_allclose_units(
             sg_vr.halo_catalogue.masses.mvir,
-            1.0e12 * u.Msun,
+            _halo_mass[0] * u.Msun,
             rtol=reltol_nd,
             atol=abstol_m,
         )
@@ -777,7 +778,7 @@ class TestCaesar:
         if hasattr(caesar, "virial_quantities"):
             assert_allclose_units(
                 caesar.virial_quantities["m200c"],
-                1.0e12 * u.Msun,
+                _halo_mass[0] * u.Msun,
                 rtol=reltol_nd,
                 atol=abstol_m,
             )
@@ -797,7 +798,7 @@ class TestCaesar:
         if hasattr(caesar_multi, "virial_quantities"):
             assert_allclose_units(
                 [c["m200c"] for c in caesar_multi.virial_quantities],
-                [1.0e12 * u.Msun, 2.0e12 * u.Msun],
+                [m * u.Msun for m in _halo_mass],
                 rtol=reltol_nd,
                 atol=abstol_m,
             )
@@ -884,7 +885,7 @@ class TestCaesarWithSWIFTGalaxy:
         if hasattr(sg_caesar.halo_catalogue, "virial_quantities"):
             assert_allclose_units(
                 sg_caesar.halo_catalogue.virial_quantities["m200c"],
-                1.0e12 * u.Msun,
+                _halo_mass[0] * u.Msun,
                 rtol=reltol_nd,
                 atol=abstol_m,
             )

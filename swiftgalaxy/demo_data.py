@@ -71,17 +71,16 @@ _id_offset = {
     4: 1 + _n_g_all + _n_dm_all,
     5: 1 + _n_g_all + _n_dm_all + _n_s_all,
 }
-_m_g = 1e3 * u.solMass * _a.comoving**0
-_m_dm = 1e4 * u.solMass * _a.comoving**0
-_m_s = 1e3 * u.solMass * _a.comoving**0
+# particle masses: gas to dark matter roughly in the cosmic baryon ratio, giving
+# haloes of ~1e11 Msun whose R200 is about the extent of the dark matter halo
+_m_g = 4e6 * u.solMass * _a.comoving**0
+_m_dm = 2e7 * u.solMass * _a.comoving**0
+_m_s = 1e6 * u.solMass * _a.comoving**0
 _m_bh = 1e6 * u.solMass * _a.comoving**0
 # toy galaxy structure: lengths in comoving Mpc, speeds in km/s
 _gas_disc: dict[str, float] = dict(radius=0.01, height=0.001, v_rot=100, v_z=10)
 _star_disc: dict[str, float] = dict(radius=0.005, height=0.0005, v_rot=50, v_z=10)
 _dm_halo: dict[str, float] = dict(radius=0.1, sigma_v=100)
-# halo catalogue spherical overdensity masses and radii of the two galaxies
-_halo_mass = (1e12, 1.1e12)  # Msun
-_halo_radius = (0.3, 0.35)  # comoving Mpc
 # total mass of the particles in each galaxy (FOF group), Msun
 _fof_mass = tuple(
     (n_g * _m_g + n_dm * _m_dm + n_s * _m_s + n_bh * _m_bh).to_comoving_value(u.solMass)
@@ -90,6 +89,8 @@ _fof_mass = tuple(
         (_n_g_2, _n_dm_2, _n_s_2, _n_bh_2),
     )
 )
+# halo catalogue spherical overdensity masses of the two galaxies (radii below)
+_halo_mass = tuple(0.8 * m for m in _fof_mass)  # Msun, 80% of the FOF mass
 _v_background = 1.0  # km/s, velocity range of background particles
 _bh_offset = 3e-6  # Mpc, black holes offset from centre to avoid r==0 warnings
 # ToyHF: half-width of the spatial mask, and aperture used to define regions
@@ -104,6 +105,7 @@ _centre_offset = 0.001  # comoving Mpc
 _vcentre_offset = 1.0  # km/s
 _T_g_background = 1e4  # K
 _T_g_galaxy = 1e3  # K
+_mu = 0.6  # mean molecular weight of the gas
 
 # cosmology, matching the web_examples (EAGLE) data
 _Om_m = 0.307
@@ -115,6 +117,15 @@ _cosmology = LambdaCDM(
     H0=_h * 100 * U.km / U.s / U.Mpc, Om0=_Om_m, Ode0=_Om_l, Ob0=_Om_b
 )
 _redshift = 1 / _scale_factor - 1
+# halo catalogue spherical overdensity radii (R200c of _halo_mass), comoving Mpc
+_halo_radius = tuple(
+    (
+        (3 * m * U.Msun / (4 * np.pi * 200 * _cosmology.critical_density(_redshift)))
+        ** (1 / 3)
+    ).to_value(U.Mpc)
+    / _scale_factor
+    for m in _halo_mass
+)
 # Hubble parameter, critical density (physical) and age at the snapshot redshift
 _H = u.unyt_quantity.from_astropy(_cosmology.H(_redshift))
 _rho_c = u.unyt_quantity.from_astropy(_cosmology.critical_density(_redshift)).to(
@@ -1386,10 +1397,17 @@ def _create_toysnap(
     getattr(sd, _present_particle_types[0]).masses = (
         np.ones(_n_g_all, dtype=float) * _m_g
     )
+    # physical internal energy 3/2 k_B T / (mu m_p), stored comoving (a^2 times)
     getattr(sd, _present_particle_types[0]).internal_energy = (
-        _with_background(0, _T_g_background, _T_g_galaxy, _T_g_galaxy)
-        / _m_g.to_comoving_value(u.solMass)
-        * (u.kb * u.K / u.solMass)
+        (
+            _with_background(0, _T_g_background, _T_g_galaxy, _T_g_galaxy)
+            * u.K
+            * 1.5
+            * u.kb
+            / (_mu * u.mp)
+        ).to_value(u.km**2 / u.s**2)
+        * _scale_factor**2
+        * (u.km**2 / u.s**2)
         * sd.a.comoving**-2
     )
     getattr(sd, _present_particle_types[0]).generate_smoothing_lengths()
