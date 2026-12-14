@@ -1345,8 +1345,8 @@ def _create_toysnap(
 
     Also contains a 'background' of unassigned particles.
 
-    The data are created entirely "by hand" by drawing from random distributions (uniform,
-    exponential disk, etc.). They are not the result of any actual simulation. Their
+    The data are created entirely "by hand" by drawing from random distributions (uniform
+    sphere, disk, etc.). They are not the result of any actual simulation. Their
     purpose is to illustrate :mod:`swiftgalaxy` use by providing files with formats
     identical to actual SWIFT snapshot files without the need for additional downloads.
 
@@ -1814,7 +1814,6 @@ def _create_toyvr(filebase: Union[str, Path] = _toyvr_filebase) -> None:
             sfr_to_msun_per_yr = 97.78
             stellar_age_to_yr = 977813413600.0
             f.create_group("UnitInfo")
-            # have not checked UnitInfo in detail
             f["UnitInfo"].attrs["Comoving_or_Physical"] = b"0"
             f["UnitInfo"].attrs["Cosmological_Sim"] = b"1"
             f["UnitInfo"].attrs["Length_unit_to_kpc"] = f"{length_to_kpc:f}".encode()
