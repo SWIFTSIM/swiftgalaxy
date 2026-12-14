@@ -1363,6 +1363,43 @@ def _create_toysnap(
     sd.write(snapfile)
 
     with h5py.File(snapfile, "r+") as f:
+        # complete the header written by swiftsimio to match SWIFT snapshots (which
+        # have 7 particle types)
+        n_types = 7
+        num_part = np.array(
+            [
+                sum(_n_by_ptype[ptype]) if ptype in _present_particle_types else 0
+                for ptype in range(n_types)
+            ]
+        )
+        f["Header"].attrs.update(
+            {
+                "CanHaveTypes": (num_part > 0).astype(np.int32),
+                "Code": np.bytes_("SWIFT"),
+                "Dimension": np.array([3], dtype=np.int32),
+                "Flag_Entropy_ICs": np.zeros(n_types, dtype=np.uint32),
+                "InitialMassTable": np.zeros(n_types),
+                "MassTable": np.zeros(n_types),  # masses are stored per particle
+                "NumFilesPerSnapshot": np.array([1], dtype=np.int32),
+                "NumPartTypes": np.array([n_types], dtype=np.int32),
+                "NumPart_ThisFile": num_part,
+                "NumPart_Total": num_part.astype(np.uint32),
+                "NumPart_Total_HighWord": np.zeros(n_types, dtype=np.uint32),
+                "OutputType": np.bytes_("FullVolume"),
+                "Redshift": np.array([_redshift]),
+                "RunName": np.bytes_("swiftgalaxy-test"),
+                "Scale-factor": np.array([_scale_factor]),
+                "SelectOutput": np.bytes_("Default"),
+                "Shift": np.zeros(3),
+                "SnapshotDate": np.bytes_("00:00:00 1900-01-01 GMT"),
+                "System": np.bytes_("swiftgalaxy-test"),
+                "ThisFile": np.array([0], dtype=np.int32),
+                # age of the Universe, in internal units
+                "Time": np.array([_age.to_value(u.s) / _unit_cgs["U_t"]]),
+                "TotalNumberOfParticles": num_part,
+                "Virtual": np.array([0], dtype=np.int32),
+            }
+        )
         f.create_group("Cosmology").attrs.update(_swift_cosmology_attrs())
         g = f.create_group("Cells")
         g.create_dataset("Centres", data=_cell_min + _cell_size / 2)
@@ -1440,6 +1477,15 @@ def _create_toysnap(
             alt_id_name: "ParticleIDs",
         }
         for ptype in _present_particle_types:
+            f[f"PartType{ptype}"].attrs.update(
+                {
+                    "NumberOfFields": np.array(
+                        [len(f[f"PartType{ptype}"])], dtype=np.int32
+                    ),
+                    "NumberOfParticles": np.array([sum(_n_by_ptype[ptype])]),
+                    "TotalNumberOfParticles": np.array([sum(_n_by_ptype[ptype])]),
+                }
+            )
             for name, ds in f[f"PartType{ptype}"].items():
                 field = aliases.get(name, name)
                 if field not in _swift_field_metadata:

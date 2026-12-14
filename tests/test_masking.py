@@ -364,7 +364,9 @@ class TestMaskingSWIFTGalaxy:
 
     def test_invalid_particle_type(self, sg):
         """Check that an unknown particle type in masking is refused."""
-        sg.metadata.num_part[2] = 1  # claim that there's a "boundary" particle
+        # claim that there's a "boundary" particle
+        sg.metadata.num_part[2] = 1
+        sg.metadata.has_type[2] = 1
         with pytest.raises(ValueError, match="Unknown particle type."):
             sg.halo_catalogue._generate_bound_only_mask(sg).boundary.mask
 
