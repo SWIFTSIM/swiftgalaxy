@@ -30,6 +30,7 @@ from typing import (
     Generator,
     TypedDict,
     TYPE_CHECKING,
+    cast,
 )
 from swiftsimio.masks import SWIFTMask
 
@@ -408,7 +409,7 @@ class SWIFTGalaxies(HandleProvider):
         # grid should be at least 1 cell in size so that we efficiently group targets
         # in the same grid location
         grid_element_dim = (
-            np.max(target_sizes // sm.cell_size[np.newaxis], axis=0)
+            cast(cosmo_array, np.max(target_sizes // sm.cell_size[np.newaxis], axis=0))
             .to_comoving_value(u.dimensionless)
             .astype(int)
             + 1
