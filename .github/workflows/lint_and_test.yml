@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout swiftsimio
+      - name: Checkout swiftgalaxy
         uses: actions/checkout@v6
       - name: Run flake8
         uses: py-actions/flake8@v2
@@ -35,8 +35,8 @@ jobs:
         run: pip install sphinx-lint
       - name: Run sphinx-lint
         run: sphinx-lint --max-line-length 90 -e all docs/source/
-      - name: Install mypy
-        run: pip install mypy
+      - name: Install swiftgalaxy (for its dependencies' type hints) and mypy
+        run: pip install -e . mypy
       - name: Run mypy
         run: mypy --install-types --non-interactive
 

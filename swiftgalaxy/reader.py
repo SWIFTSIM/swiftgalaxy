@@ -35,7 +35,7 @@ from swiftsimio._file_utils import open_path_or_handle
 from swiftgalaxy.halo_catalogues import _HaloCatalogue
 from swiftgalaxy.masks import MaskCollection, LazyMask
 
-from typing import Union, Optional, Set, Callable, TYPE_CHECKING
+from typing import Union, Optional, Set, Callable, TYPE_CHECKING, cast
 from pathlib import Path
 
 if TYPE_CHECKING:
@@ -1052,7 +1052,10 @@ class _SWIFTGroupDatasetHelper(__SWIFTGroupDataset):
             Container providing particle spherical coordinates as attributes.
         """
         if self._spherical_coordinates is None:
-            r = np.sqrt(np.sum(np.power(self.cartesian_coordinates.xyz, 2), axis=1))
+            r = cast(
+                cosmo_array,
+                np.sqrt(np.sum(np.power(self.cartesian_coordinates.xyz, 2), axis=1)),
+            )
             theta = cosmo_array(
                 np.where(r == 0, 0, np.arcsin(self.cartesian_coordinates.z / r)),
                 units=unyt.rad,
