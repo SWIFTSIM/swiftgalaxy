@@ -721,7 +721,6 @@ class SWIFTGalaxies(HandleProvider):
         if kwargs is None:
             kwargs = [dict()] * len(self.iteration_order)
         for sg in self:
-            # Arguments and results are both indexed in the caller's order.
             slot = sg.halo_catalogue._multi_galaxy_catalogue_mask
             assert slot is not None
             result[slot] = func(sg, *args[slot], **kwargs[slot])

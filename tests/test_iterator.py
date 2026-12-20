@@ -409,13 +409,13 @@ class TestSWIFTGalaxies:
             toysnap["toysnap_filename"], catalogue, auto_recentre=False
         )
 
-        def identify(sg, arg, *, label):
-            cat = sg.halo_catalogue
-            halo = int(np.asarray(cat.input_halos.halo_catalogue_index).item())
-            return cat.soap_index, halo, arg, label
-
         result = galaxies.map(
-            identify,
+            lambda sg, arg, label: (
+                sg.halo_catalogue.soap_index,
+                sg.halo_catalogue.input_halos.halo_catalogue_index.item(),
+                arg,
+                label,
+            ),
             args=[(10,), (20,), (30,)],
             kwargs=[dict(label=x) for x in "abc"],
         )

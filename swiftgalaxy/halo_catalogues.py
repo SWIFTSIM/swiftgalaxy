@@ -696,9 +696,6 @@ class SOAP(_HaloCatalogue, HandleProvider):
         """
         sm = mask(self._handle)
         if self._multi_galaxy:
-            # SWIFTsimIO loads rows in catalogue order. Map each loaded row
-            # back to its position in the caller's list, once per catalogue.
-            self._soap_input_order = np.argsort(self._soap_index)
             sm.constrain_indices(np.array(self._soap_index, dtype=np.dtype("int")))
         else:
             sm.constrain_index(self._soap_index)
@@ -771,12 +768,11 @@ class SOAP(_HaloCatalogue, HandleProvider):
         :obj:`int` or :obj:`list`
             The index or indices of the object(s) of interest in the halo catalogue.
         """
-        if self._multi_galaxy_catalogue_mask is not None:
+        slot = self._multi_galaxy_catalogue_mask
+        if slot is not None:
             assert not isinstance(self._soap_index, int)
-            return int(self._soap_index[self._multi_galaxy_catalogue_mask])
-        index = self._mask_index
-        assert index is not None  # placate mypy
-        squeezed_index = np.squeeze(index)
+            return int(self._soap_index[slot])
+        squeezed_index = np.squeeze(self._soap_index)
         return int(squeezed_index) if squeezed_index.ndim == 0 else list(squeezed_index)
 
     def _mask_multi_galaxy(self, index: int) -> None:
@@ -800,7 +796,7 @@ class SOAP(_HaloCatalogue, HandleProvider):
         --------
         swiftgalaxy.halo_catalogues._HaloCatalogue._unmask_multi_galaxy
         """
-        self._multi_galaxy_catalogue_mask = int(self._soap_input_order[index])
+        self._multi_galaxy_catalogue_mask = int(np.argsort(self._soap_index)[index])
         self._multi_galaxy_index_mask = np.s_[index : index + 1]
         return
 
