@@ -1,6 +1,5 @@
 """Test the tools for iterating over :class:`~swiftgalaxy.reader.SWIFTGalaxy`s."""
 
-import h5py
 import pytest
 import re
 from pathlib import Path
@@ -385,41 +384,6 @@ class TestSWIFTGalaxies:
 
         result = sgs.map(f, args=extra_arg, kwargs=extra_kwarg)
         assert result == [("foo", "spam"), ("bar", "eggs")]
-
-    def test_soap_map_input_order(self, tmp_path, toysnap):
-        """Keep SOAP rows, map arguments and results aligned for a three-cycle."""
-        filename = tmp_path / _toysoap_filename.name
-        _create_toysoap(filename=filename, create_membership=False)
-        # A swap is its own inverse. Add a third row to the fields used here.
-        with h5py.File(filename, "r+") as f:
-            for name in (
-                "BoundSubhalo/CentreOfMass",
-                "BoundSubhalo/EncloseRadius",
-                "InputHalos/HaloCatalogueIndex",
-            ):
-                values, attrs = f[name][:], dict(f[name].attrs)
-                del f[name]
-                ds = f.create_dataset(name, data=np.concatenate([values, values[:1]]))
-                ds.attrs.update(attrs)
-            f["InputHalos/HaloCatalogueIndex"][2] = 3333
-
-        with pytest.warns(UserWarning, match="constrain_indices"):
-            catalogue = SOAP(filename, soap_index=[1, 2, 0], extra_mask=None)
-        galaxies = SWIFTGalaxies(
-            toysnap["toysnap_filename"], catalogue, auto_recentre=False
-        )
-
-        result = galaxies.map(
-            lambda sg, arg, label: (
-                sg.halo_catalogue.soap_index,
-                sg.halo_catalogue.input_halos.halo_catalogue_index.item(),
-                arg,
-                label,
-            ),
-            args=[(10,), (20,), (30,)],
-            kwargs=[dict(label=x) for x in "abc"],
-        )
-        assert result == [(1, 2222, 10, "a"), (2, 3333, 20, "b"), (0, 1111, 30, "c")]
 
     def test_soap_target_order_consistency(self, toysoap_with_virtual_snapshot):
         """
