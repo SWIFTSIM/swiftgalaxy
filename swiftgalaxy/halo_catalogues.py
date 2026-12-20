@@ -768,9 +768,11 @@ class SOAP(_HaloCatalogue, HandleProvider):
         :obj:`int` or :obj:`list`
             The index or indices of the object(s) of interest in the halo catalogue.
         """
-        index = self._mask_index
-        assert index is not None  # placate mypy
-        squeezed_index = np.squeeze(index)
+        slot = self._multi_galaxy_catalogue_mask
+        if slot is not None:
+            assert not isinstance(self._soap_index, int)
+            return int(self._soap_index[slot])
+        squeezed_index = np.squeeze(self._soap_index)
         return int(squeezed_index) if squeezed_index.ndim == 0 else list(squeezed_index)
 
     def _mask_multi_galaxy(self, index: int) -> None:
@@ -788,15 +790,13 @@ class SOAP(_HaloCatalogue, HandleProvider):
         Parameters
         ----------
         index : :obj:`int`
-            The position in the input list of selected catalogue objects to mask down to.
+            The position in the sorted, loaded SOAP catalogue to mask down to.
 
         See Also
         --------
         swiftgalaxy.halo_catalogues._HaloCatalogue._unmask_multi_galaxy
         """
-        self._multi_galaxy_catalogue_mask = np.argsort(np.argsort(self._soap_index))[
-            index
-        ]
+        self._multi_galaxy_catalogue_mask = int(np.argsort(self._soap_index)[index])
         self._multi_galaxy_index_mask = np.s_[index : index + 1]
         return
 

@@ -720,8 +720,8 @@ class SWIFTGalaxies(HandleProvider):
             args = [tuple()] * len(self.iteration_order)
         if kwargs is None:
             kwargs = [dict()] * len(self.iteration_order)
-        for sg, iteration_location in zip(self, self.iteration_order):
-            result[sg.halo_catalogue._multi_galaxy_catalogue_mask] = func(
-                sg, *args[iteration_location], **kwargs[iteration_location]
-            )
+        for sg in self:
+            slot = sg.halo_catalogue._multi_galaxy_catalogue_mask
+            assert slot is not None
+            result[slot] = func(sg, *args[slot], **kwargs[slot])
         return result
